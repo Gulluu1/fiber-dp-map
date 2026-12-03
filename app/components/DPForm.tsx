@@ -74,7 +74,9 @@ export function DPForm({
   const [error, setError] = useState("");
   const [showOutputs, setShowOutputs] = useState(false);
 
-  const filteredCables = cables.filter((c) => c.franchise === franchise);
+  // Normalize franchise to handle case sensitivity
+  const normalizedFranchise = franchise.toUpperCase();
+  const filteredCables = cables.filter((c) => c.franchise.toUpperCase() === normalizedFranchise);
 
   useEffect(() => {
     if (initialData) {
@@ -98,12 +100,15 @@ export function DPForm({
   }, [initialData, nextDpNumber, initialLatitude, initialLongitude]);
 
   useEffect(() => {
-    if (filteredCables.length > 0 && !cableId) {
-      setCableId(filteredCables[0].id);
-    } else if (filteredCables.length === 0) {
+    if (filteredCables.length > 0) {
+      // Select first cable if none selected, or if current selection not in filtered list
+      if (!cableId || !filteredCables.some((c) => c.id === cableId)) {
+        setCableId(filteredCables[0].id);
+      }
+    } else {
       setCableId("");
     }
-  }, [filteredCables, franchise, cableId]);
+  }, [filteredCables, cableId]);
 
   useEffect(() => {
     if (cableId) {
@@ -248,9 +253,13 @@ export function DPForm({
               value={cableId}
               onChange={(e) => setCableId(e.target.value)}
               className="w-full rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-white focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              disabled={filteredCables.length === 0}
+              disabled={cables.length === 0 || filteredCables.length === 0}
             >
-              {filteredCables.length === 0 ? (
+              {cables.length === 0 ? (
+                <option value="" disabled>
+                  Loading cables...
+                </option>
+              ) : filteredCables.length === 0 ? (
                 <option value="" disabled>
                   No cables available for {franchise}
                 </option>
@@ -262,7 +271,9 @@ export function DPForm({
                 ))
               )}
             </select>
-            {filteredCables.length === 0 && (
+            {cables.length === 0 ? (
+              <p className="mt-1 text-sm text-slate-500">Loading cables from server...</p>
+            ) : filteredCables.length === 0 && (
               <p className="mt-1 text-sm text-amber-400">
                 Create a {franchise} cable first
               </p>
@@ -278,14 +289,14 @@ export function DPForm({
                 id="inputCoreNo"
                 type="number"
                 min="1"
-                max={cables.find((c) => c.id === cableId)?.core_count || 288}
+                max={filteredCables.find((c) => c.id === cableId)?.core_count || 288}
                 value={inputCoreNo}
                 onChange={(e) => setInputCoreNo(parseInt(e.target.value) || 1)}
                 className="w-24 rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-white focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
               {cableId && (
                 <span className="text-sm text-slate-400">
-                  (1 - {cables.find((c) => c.id === cableId)?.core_count || 288})
+                  (1 - {filteredCables.find((c) => c.id === cableId)?.core_count || 288})
                 </span>
               )}
             </div>

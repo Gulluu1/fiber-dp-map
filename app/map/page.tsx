@@ -252,15 +252,16 @@ export default function MapPage() {
   }));
 
   return (
-    <div className="h-screen flex flex-col bg-slate-950">
+    <div className="h-screen flex bg-slate-950">
       {/* Header with controls */}
-      <div className="fixed top-16 left-4 right-4 z-30 sm:left-6 sm:right-6">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-white">Distribution Points Map</h1>
+      <div className="fixed top-0 left-0 right-0 z-30 bg-slate-950/95 backdrop-blur-sm border-b border-slate-800">
+        <div className="mx-auto max-w-full px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 items-center justify-between">
+            <div className="flex items-center gap-4">
+              <h1 className="text-xl font-bold text-white">Distribution Points Map</h1>
+              <span className="hidden sm:block text-slate-500">|</span>
               <p className="text-sm text-slate-400">
-                {dps.length} DP{ dps.length !== 1 ? "s" : "" } • Click map to add new DP
+                {dps.length} DP{ dps.length !== 1 ? "s" : "" }
               </p>
             </div>
 
@@ -294,66 +295,82 @@ export default function MapPage() {
         </div>
       </div>
 
-      {/* Map */}
-      <div className="flex-1 relative mt-16">
-        <Map
-          center={mapCenter}
-          zoom={mapZoom}
-          onClick={handleMapClick}
-          onMoveEnd={handleMapMove}
-          markers={markers}
-          selectedMarkerId={selectedDp?.id || null}
-          addingMarker={addingMarker}
-        />
+      {/* Main content: Map + Side Panel */}
+      <div className="flex-1 flex relative">
+        {/* Map - takes remaining space */}
+        <div className="flex-1 relative min-w-0">
+          <Map
+            center={mapCenter}
+            zoom={mapZoom}
+            onClick={handleMapClick}
+            onMoveEnd={handleMapMove}
+            markers={markers}
+            selectedMarkerId={selectedDp?.id || null}
+            addingMarker={addingMarker}
+          />
 
-        {/* Adding marker indicator */}
-        {addingMarker && isOwner && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-amber-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse">
-            Click on map to place new DP
+          {/* Adding marker indicator */}
+          {addingMarker && isOwner && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-amber-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse">
+              Click on map to place new DP
+            </div>
+          )}
+
+          {/* Loading overlay */}
+          {isLoading && (
+            <div className="absolute inset-0 bg-slate-950/80 flex items-center justify-center z-20">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+            </div>
+          )}
+        </div>
+
+        {/* Side Panel - Form */}
+        {(showForm || selectedDp) && (
+          <div className="fixed inset-y-0 right-0 z-50 w-full max-w-md sm:relative sm:max-w-lg lg:max-w-xl animate-slide-in-right">
+            <div className="h-full flex flex-col bg-slate-900 border-l border-slate-800 shadow-2xl shadow-black/50">
+              {/* Add/Edit DP Form */}
+              {showForm && (
+                <div className="flex-1 overflow-y-auto">
+                  <DPForm
+                    initialData={editingDp}
+                    cables={cables}
+                    onSubmit={editingDp ? handleEditDp : handleAddDp}
+                    onCancel={cancelForm}
+                    isLoading={isSubmitting}
+                    nextDpNumber={getNextDpNumber()}
+                    latitude={editingDp ? undefined : mapCenter[0]}
+                    longitude={editingDp ? undefined : mapCenter[1]}
+                  />
+                </div>
+              )}
+
+              {/* DP Detail Panel */}
+              {selectedDp && !showForm && (
+                <div className="flex-1 overflow-y-auto">
+                  <DPDetailPanel
+                    dp={selectedDp}
+                    onClose={closeDetail}
+                    onEdit={() => {
+                      if (selectedDp) startEditDp(selectedDp);
+                    }}
+                    onDelete={() => {
+                      if (selectedDp) handleDeleteDp(selectedDp.id);
+                    }}
+                    isDeleting={isDeleting === selectedDp?.id}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         )}
 
-        {/* Loading overlay */}
-        {isLoading && (
-          <div className="absolute inset-0 bg-slate-950/80 flex items-center justify-center z-20">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        {/* Error toast */}
+        {error && (
+          <div className="fixed bottom-4 right-4 z-50 px-4 py-3 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 text-sm shadow-lg animate-slide-up sm:right-[360px] lg:right-[440px]">
+            {error}
           </div>
         )}
       </div>
-
-      {/* Error toast */}
-      {error && (
-        <div className="fixed bottom-4 right-4 z-50 px-4 py-3 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 text-sm shadow-lg animate-slide-up">
-          {error}
-        </div>
-      )}
-
-      {/* Add/Edit DP Form */}
-      {showForm && (
-        <DPForm
-          initialData={editingDp}
-          cables={cables}
-          onSubmit={editingDp ? handleEditDp : handleAddDp}
-          onCancel={cancelForm}
-          isLoading={isSubmitting}
-          nextDpNumber={getNextDpNumber()}
-          latitude={editingDp ? undefined : mapCenter[0]}
-          longitude={editingDp ? undefined : mapCenter[1]}
-        />
-      )}
-
-      {/* DP Detail Panel */}
-      <DPDetailPanel
-        dp={selectedDp}
-        onClose={closeDetail}
-        onEdit={() => {
-          if (selectedDp) startEditDp(selectedDp);
-        }}
-        onDelete={() => {
-          if (selectedDp) handleDeleteDp(selectedDp.id);
-        }}
-        isDeleting={isDeleting === selectedDp?.id}
-      />
     </div>
   );
 }
