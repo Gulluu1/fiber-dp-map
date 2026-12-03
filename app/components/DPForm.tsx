@@ -45,6 +45,8 @@ interface DPFormProps {
   onCancel: () => void;
   isLoading: boolean;
   nextDpNumber: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 export function DPForm({
@@ -54,6 +56,8 @@ export function DPForm({
   onCancel,
   isLoading,
   nextDpNumber,
+  latitude: initialLatitude = 0,
+  longitude: initialLongitude = 0,
 }: DPFormProps) {
   const { role } = useAuth();
   const isEditing = !!initialData;
@@ -87,11 +91,11 @@ export function DPForm({
       setCableId("");
       setInputCoreNo(1);
       setPowerDbm("");
-      setLatitude(0);
-      setLongitude(0);
+      setLatitude(initialLatitude);
+      setLongitude(initialLongitude);
     }
     setError("");
-  }, [initialData, nextDpNumber]);
+  }, [initialData, nextDpNumber, initialLatitude, initialLongitude]);
 
   useEffect(() => {
     if (filteredCables.length > 0 && !cableId) {

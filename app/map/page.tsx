@@ -107,6 +107,8 @@ export default function MapPage() {
     if (!isOwner) return;
     setAddingMarker(false);
     setEditingDp(null);
+    setMapCenter([lat, lng]);
+    setMapZoom(16);
     setShowForm(true);
   };
 
@@ -335,6 +337,8 @@ export default function MapPage() {
           onCancel={cancelForm}
           isLoading={isSubmitting}
           nextDpNumber={getNextDpNumber()}
+          latitude={editingDp ? undefined : mapCenter[0]}
+          longitude={editingDp ? undefined : mapCenter[1]}
         />
       )}
 

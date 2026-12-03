@@ -85,6 +85,12 @@ export function Map({
   const containerRef = useRef<HTMLDivElement>(null);
   const markersRef = useRef<Record<string, L.Marker>>({});
   const clickHandlerRef = useRef<(e: L.LeafletMouseEvent) => void>(() => {});
+  const addingMarkerRef = useRef(addingMarker);
+
+  // Keep addingMarkerRef in sync
+  useEffect(() => {
+    addingMarkerRef.current = addingMarker;
+  }, [addingMarker]);
 
   // Initialize map
   useEffect(() => {
@@ -105,11 +111,18 @@ export function Map({
     mapRef.current = map;
 
     clickHandlerRef.current = (e: L.LeafletMouseEvent) => {
-      if (addingMarker) {
+      if (addingMarkerRef.current) {
         onClick(e.latlng.lat, e.latlng.lng);
       }
     };
     map.on("click", clickHandlerRef.current);
+
+    // Prevent right-click context menu when adding marker
+    map.on("contextmenu", (e: L.LeafletMouseEvent) => {
+      if (addingMarkerRef.current) {
+        e.originalEvent.preventDefault();
+      }
+    });
 
     map.on("moveend", () => {
       const newCenter = map.getCenter();
@@ -119,6 +132,7 @@ export function Map({
 
     return () => {
       map.off("click", clickHandlerRef.current);
+      map.off("contextmenu");
       map.off("moveend");
       map.remove();
       mapRef.current = null;
