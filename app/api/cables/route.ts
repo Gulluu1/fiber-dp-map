@@ -1,0 +1,65 @@
+import { NextRequest, NextResponse } from "next/server";
+import { supabase } from "@/lib/supabase";
+
+const CORE_SIZE_OPTIONS = [1, 2, 4, 6, 12, 24, 48, 96, 120, 144, 200, 288];
+
+export async function GET() {
+  const { data, error } = await supabase
+    .from("cables")
+    .select(`
+      *,
+      cores:cores(id, core_no, colour, is_main_line)
+    `)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ cables: data, coreSizeOptions: CORE_SIZE_OPTIONS });
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { franchise, name, core_count } = body;
+
+    if (!franchise || !name || !core_count) {
+      return NextResponse.json(
+        { error: "franchise, name, and core_count are required" },
+        { status: 400 }
+      );
+    }
+
+    if (!["GTPL", "RADINET"].includes(franchise)) {
+      return NextResponse.json({ error: "Invalid franchise" }, { status: 400 });
+    }
+
+    if (core_count < 1 || core_count > 288) {
+      return NextResponse.json(
+        { error: "Core count must be between 1 and 288" },
+        { status: 400 }
+      );
+    }
+
+    const { data, error } = await supabase
+      .from("cables")
+      .insert({ franchise, name: name.trim(), core_count })
+      .select(`
+        *,
+        cores:cores(id, core_no, colour, is_main_line)
+      `)
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ cable: data }, { status: 201 });
+  } catch (err) {
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
+  }
+}
