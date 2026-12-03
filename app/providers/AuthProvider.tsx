@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { useRouter } from "next/navigation";
 
 type Role = "owner" | "engineer" | null;
 
@@ -21,6 +22,7 @@ const USERNAME = "Balajitelecom";
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<Role>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const router = useRouter();
 
   useEffect(() => {
     // Check for saved role in localStorage
@@ -48,6 +50,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     setRole(null);
     localStorage.removeItem("userRole");
+    router.push("/login");
+    router.refresh();
   };
 
   return (

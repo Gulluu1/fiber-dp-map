@@ -266,20 +266,6 @@ export default function MapPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              {isOwner && (
-                <button
-                  onClick={startAddDp}
-                  disabled={addingMarker}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="16" />
-                    <line x1="8" y1="12" x2="16" y2="12" />
-                  </svg>
-                  {addingMarker ? "Click map to place DP" : "Add DP"}
-                </button>
-              )}
               <div className="flex items-center gap-2 text-sm text-slate-400">
                 <span className="flex items-center gap-1">
                   <span className="w-3 h-3 rounded-full bg-emerald-500" />
@@ -294,6 +280,25 @@ export default function MapPage() {
           </div>
         </div>
       </div>
+
+      {/* Add DP Button - Always visible for Owner, floating on map */}
+      {isOwner && (
+        <div className="fixed top-20 right-4 z-40">
+          <button
+            onClick={startAddDp}
+            disabled={addingMarker}
+            className="rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 transition-all hover:bg-blue-500 hover:shadow-xl hover:shadow-blue-600/40 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap"
+            title="Add new Distribution Point"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="16" />
+              <line x1="8" y1="12" x2="16" y2="12" />
+            </svg>
+            <span className="hidden sm:inline">{addingMarker ? "Click map to place DP" : "Add DP"}</span>
+          </button>
+        </div>
+      )}
 
       {/* Main content: Map + Side Panel */}
       <div className="flex-1 flex relative">
