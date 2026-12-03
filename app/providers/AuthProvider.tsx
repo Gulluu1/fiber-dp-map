@@ -13,10 +13,6 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-// Passwords will be set via environment variables
-const OWNER_PASSWORD = process.env.NEXT_PUBLIC_OWNER_PASSWORD || "";
-const ENGINEER_PASSWORD = process.env.NEXT_PUBLIC_ENGINEER_PASSWORD || "";
 const USERNAME = "Balajitelecom";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -34,17 +30,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = async (password: string): Promise<boolean> => {
-    if (password === OWNER_PASSWORD) {
-      setRole("owner");
-      localStorage.setItem("userRole", "owner");
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: USERNAME, password }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        return false;
+      }
+
+      setRole(data.role);
+      localStorage.setItem("userRole", data.role);
       return true;
+    } catch {
+      return false;
     }
-    if (password === ENGINEER_PASSWORD) {
-      setRole("engineer");
-      localStorage.setItem("userRole", "engineer");
-      return true;
-    }
-    return false;
   };
 
   const logout = () => {

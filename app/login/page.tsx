@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 export default function LoginPage() {
   const { login, isLoading: authLoading } = useAuth();
@@ -88,6 +89,15 @@ export default function LoginPage() {
             {isLoading ? "Logging in..." : "Login"}
           </button>
         </form>
+
+        <div className="mt-6 text-center">
+          <Link
+            href="/forgot-password"
+            className="text-sm text-blue-400 hover:text-blue-300 underline transition-colors"
+          >
+            Forgot Password?
+          </Link>
+        </div>
 
         <p className="mt-8 text-center text-xs text-slate-500">
           Username is fixed: <span className="font-mono text-slate-300">Balajitelecom</span>
