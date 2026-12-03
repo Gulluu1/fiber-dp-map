@@ -281,21 +281,22 @@ export default function MapPage() {
         </div>
       </div>
 
-      {/* Add DP Button - Always visible for Owner, floating on map */}
+      {/* Add DP Button - Always visible for Owner, floating on map (highest z-index) */}
       {isOwner && (
-        <div className="fixed top-20 right-4 z-40">
+        <div className="fixed top-24 right-4 z-[60] sm:top-24 sm:right-6 lg:top-24 lg:right-8">
           <button
             onClick={startAddDp}
             disabled={addingMarker}
-            className="rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 transition-all hover:bg-blue-500 hover:shadow-xl hover:shadow-blue-600/40 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap"
+            className="rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 transition-all hover:bg-blue-500 hover:shadow-xl hover:shadow-blue-600/40 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap min-w-[48px] min-h-[48px] justify-center"
             title="Add new Distribution Point"
+            aria-label={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="flex-shrink-0">
               <circle cx="12" cy="12" r="10" />
               <line x1="12" y1="8" x2="12" y2="16" />
               <line x1="8" y1="12" x2="16" y2="12" />
             </svg>
-            <span className="hidden sm:inline">{addingMarker ? "Click map to place DP" : "Add DP"}</span>
+            <span className="hidden sm:inline-block">{addingMarker ? "Click map to place DP" : "Add DP"}</span>
           </button>
         </div>
       )}
