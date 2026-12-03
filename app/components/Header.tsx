@@ -23,6 +23,34 @@ export function Header() {
           </div>
 
           <div className="flex items-center gap-4">
+            {/* Navigation Links */}
+            <nav className="hidden md:flex items-center gap-6">
+              <Link
+                href="/dashboard"
+                className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+              >
+                Dashboard
+              </Link>
+              <Link
+                href="/map"
+                className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+              >
+                Map
+              </Link>
+              <Link
+                href="/cables"
+                className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+              >
+                Cables
+              </Link>
+              <Link
+                href="/dps"
+                className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+              >
+                DPs
+              </Link>
+            </nav>
+
             <span
               className={`px-3 py-1 rounded-full text-xs font-semibold ${
                 role === "owner"
