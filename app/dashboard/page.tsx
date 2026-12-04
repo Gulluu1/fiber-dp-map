@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import Link from "next/link";
 
@@ -14,6 +15,15 @@ interface Stats {
 
 export default function DashboardPage() {
   const { role, isLoading: authLoading } = useAuth();
+  const router = useRouter();
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !role) {
+      router.push("/login");
+    }
+  }, [authLoading, role, router]);
+
   const [stats, setStats] = useState<Stats>({
     totalCables: 0,
     totalDps: 0,

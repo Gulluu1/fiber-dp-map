@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DPForm } from "@/app/components/DPForm";
@@ -48,6 +49,15 @@ interface Cable {
 
 export default function MapPage() {
   const { role, isLoading: authLoading } = useAuth();
+  const router = useRouter();
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !role) {
+      router.push("/login");
+    }
+  }, [authLoading, role, router]);
+
   const isOwner = role === "owner";
 
   const [dps, setDps] = useState<DP[]>([]);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import Link from "next/link";
 
@@ -30,6 +31,15 @@ interface DP {
 
 export default function DPsPage() {
   const { role, isLoading: authLoading } = useAuth();
+  const router = useRouter();
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !role) {
+      router.push("/login");
+    }
+  }, [authLoading, role, router]);
+
   const isOwner = role === "owner";
 
   const [dps, setDps] = useState<DP[]>([]);

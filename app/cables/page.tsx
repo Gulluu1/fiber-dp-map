@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { CableForm } from "@/app/components/CableForm";
 import { CableCard } from "@/app/components/CableCard";
@@ -21,6 +22,15 @@ interface Cable {
 
 export default function CablesPage() {
   const { role, isLoading: authLoading } = useAuth();
+  const router = useRouter();
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !role) {
+      router.push("/login");
+    }
+  }, [authLoading, role, router]);
+
   const [cables, setCables] = useState<Cable[]>([]);
   const [coreSizeOptions, setCoreSizeOptions] = useState<number[]>([
     1, 2, 4, 6, 12, 24, 48, 96, 120, 144, 200, 288,
