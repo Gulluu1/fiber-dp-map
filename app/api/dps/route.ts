@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@supabase/supabase-js";
+
+function getSupabaseAdmin() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+  return createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false }
+  });
+}
 
 export async function GET() {
+  const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("dps")
     .select(`
@@ -42,6 +51,8 @@ export async function POST(request: NextRequest) {
     if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
       return NextResponse.json({ error: "Invalid coordinates" }, { status: 400 });
     }
+
+    const supabase = getSupabaseAdmin();
 
     // Verify cable exists and franchise matches
     const { data: cable, error: cableError } = await supabase

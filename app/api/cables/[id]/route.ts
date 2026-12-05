@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@supabase/supabase-js";
+
+function getSupabaseAdmin() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+  return createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false }
+  });
+}
 
 function checkOwnerRole(request: NextRequest) {
   const role = request.headers.get("x-user-role");
@@ -39,6 +47,7 @@ export async function PUT(
     if (name) updates.name = name.trim();
     if (core_count !== undefined) updates.core_count = core_count;
 
+    const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from("cables")
       .update(updates)
@@ -76,6 +85,7 @@ export async function DELETE(
 
   const { id } = await params;
 
+  const supabase = getSupabaseAdmin();
   const { error } = await supabase.from("cables").delete().eq("id", id);
 
   if (error) {

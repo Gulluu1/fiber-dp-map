@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@supabase/supabase-js";
 
 const CORE_SIZE_OPTIONS = [1, 2, 4, 6, 12, 24, 48, 96, 120, 144, 200, 288];
 
+function getSupabaseAdmin() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+  return createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false }
+  });
+}
+
 export async function GET() {
+  const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("cables")
     .select(`
@@ -42,6 +51,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from("cables")
       .insert({ franchise, name: name.trim(), core_count })
