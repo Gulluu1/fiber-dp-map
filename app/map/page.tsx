@@ -291,23 +291,27 @@ export default function MapPage() {
         </div>
       </div>
 
-      {/* Add DP Button - Always visible for Owner, floating on map (highest z-index) */}
+      {/* Add DP Button - Fixed circular + button, always visible for Owner at top-right */}
       {isOwner && (
-        <div className="fixed top-24 right-4 z-[60] sm:top-24 sm:right-6 lg:top-24 lg:right-8">
+        <div className="fixed top-20 right-6 z-[60] group">
           <button
             onClick={startAddDp}
             disabled={addingMarker}
-            className="rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 transition-all hover:bg-blue-500 hover:shadow-xl hover:shadow-blue-600/40 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap min-w-[48px] min-h-[48px] justify-center"
-            title="Add new Distribution Point"
+            className="w-14 h-14 rounded-full bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-600/40 transition-all hover:bg-blue-500 hover:shadow-xl hover:shadow-blue-600/50 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+            title={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
             aria-label={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
+            aria-pressed={addingMarker}
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="flex-shrink-0">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="flex-shrink-0">
               <circle cx="12" cy="12" r="10" />
               <line x1="12" y1="8" x2="12" y2="16" />
               <line x1="8" y1="12" x2="16" y2="12" />
             </svg>
-            <span className="hidden sm:inline-block">{addingMarker ? "Click map to place DP" : "Add DP"}</span>
           </button>
+          {/* Tooltip */}
+          <div className="absolute right-full top-1/2 -translate-y-1/2 mr-3 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-300 whitespace-nowrap opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+            {addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
+          </div>
         </div>
       )}
 
