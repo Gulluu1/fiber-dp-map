@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     for (const user of users) {
       const { data: passwordMatch, error: verifyError } = await supabase.rpc(
         "verify_password",
-        { input_password: password, stored_hash: user.password_hash }
+        { password: password, stored_hash: user.password_hash }
       );
 
       if (!verifyError && passwordMatch) {
