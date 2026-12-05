@@ -293,26 +293,20 @@ export default function MapPage() {
 
       {/* Add DP Button - Fixed circular + button, always visible for Owner at top-right */}
       {isOwner && (
-        <div className="fixed top-20 right-6 z-[60] group">
-          <button
-            onClick={startAddDp}
-            disabled={addingMarker}
-            className="w-14 h-14 rounded-full bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-600/40 transition-all hover:bg-blue-500 hover:shadow-xl hover:shadow-blue-600/50 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
-            title={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
-            aria-label={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
-            aria-pressed={addingMarker}
-          >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="flex-shrink-0">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="16" />
-              <line x1="8" y1="12" x2="16" y2="12" />
-            </svg>
-          </button>
-          {/* Tooltip */}
-          <div className="absolute right-full top-1/2 -translate-y-1/2 mr-3 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-300 whitespace-nowrap opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-            {addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
-          </div>
-        </div>
+        <button
+          onClick={startAddDp}
+          disabled={addingMarker}
+          className="fixed top-20 right-6 z-[60] w-14 h-14 rounded-full bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-600/40 transition-all hover:bg-blue-500 hover:shadow-xl hover:shadow-blue-600/50 hover:scale-105 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+          title={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
+          aria-label={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
+          aria-pressed={addingMarker}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="flex-shrink-0">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="16" />
+            <line x1="8" y1="12" x2="16" y2="12" />
+          </svg>
+        </button>
       )}
 
       {/* Main content: Map + Side Panel */}
