@@ -181,7 +181,7 @@ export default function MapPage() {
 
   const handleMapClick = (lat: number, lng: number) => {
     if (!isOwner) return;
-    if (drawingCableRoute && cableRouteSource && !showCableRouteForm) {
+    if (drawingCableRoute && !showCableRouteForm) {
       handleCableRouteMapClick(lat, lng);
     } else if (settingTower) {
       setSettingTower(false);
@@ -464,19 +464,32 @@ export default function MapPage() {
     if (!drawingCableRoute || !isOwner) return;
 
     if (!cableRouteSource) {
-      // First click - should be on a tower
-      const tower = towers.find(t => t.latitude === lat && t.longitude === lng);
-      if (tower) {
+      // First click - find nearest tower within ~100m
+      const MAX_DISTANCE = 0.001; // ~100m in degrees
+      let nearestTower = null;
+      let minDist = MAX_DISTANCE;
+
+      for (const tower of towers) {
+        const dLat = tower.latitude - lat;
+        const dLng = tower.longitude - lng;
+        const dist = Math.sqrt(dLat * dLat + dLng * dLng);
+        if (dist < minDist) {
+          minDist = dist;
+          nearestTower = tower;
+        }
+      }
+
+      if (nearestTower) {
         setCableRouteSource({
           type: "tower",
-          id: tower.id,
-          position: [tower.latitude, tower.longitude],
-          franchise: tower.franchise
+          id: nearestTower.id,
+          position: [nearestTower.latitude, nearestTower.longitude],
+          franchise: nearestTower.franchise
         });
-        setCableRoutePoints([[tower.longitude, tower.latitude]]); // Start with tower position [lng, lat]
+        setCableRoutePoints([[nearestTower.longitude, nearestTower.latitude]]);
         setError("");
       } else {
-        setError("First click must be on a Tower / Main Point");
+        setError("Click near a Tower / Main Point to start");
       }
     } else if (!showCableRouteForm) {
       // Intermediate clicks - add points to route
