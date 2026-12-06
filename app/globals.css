@@ -22,12 +22,27 @@
   }
 }
 
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
 .animate-slide-up {
   animation: slide-up 0.2s ease-out;
 }
 
 .animate-slide-in-right {
   animation: slide-in-right 0.3s ease-out;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.15s ease-out;
 }
 
 /* Leaflet custom styles */
@@ -71,4 +86,21 @@
 
 .custom-dp-marker:hover {
   transform: rotate(-45deg) scale(1.1) !important;
+}
+
+/* Map panel shift */
+.map-with-panel {
+  margin-right: 400px;
+}
+
+@media (min-width: 640px) {
+  .map-with-panel {
+    margin-right: 440px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .map-with-panel {
+    margin-right: 480px;
+  }
 }

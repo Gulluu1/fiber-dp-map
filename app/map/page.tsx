@@ -113,6 +113,15 @@ export default function MapPage() {
     }
   }, [authLoading, fetchData]);
 
+  // Auto-zoom to first DP on initial load
+  useEffect(() => {
+    if (!isLoading && dps.length > 0) {
+      const firstDp = dps[0]; // DPs are already sorted by creation date (newest first)
+      setMapCenter([firstDp.latitude, firstDp.longitude]);
+      setMapZoom(17);
+    }
+  }, [isLoading, dps.length]);
+
   const handleMapClick = (lat: number, lng: number) => {
     if (!isOwner) return;
     setAddingMarker(false);
@@ -233,7 +242,7 @@ export default function MapPage() {
   const selectDp = (dp: DP) => {
     setSelectedDp(dp);
     setMapCenter([dp.latitude, dp.longitude]);
-    setMapZoom(16);
+    setMapZoom(17);
   };
 
   const closeDetail = () => {
@@ -258,6 +267,9 @@ export default function MapPage() {
     position: [dp.latitude, dp.longitude] as [number, number],
     franchise: dp.franchise,
     dp_number: dp.dp_number,
+    cable: dp.cable?.name || "Unknown",
+    input_core_no: dp.input_core_no,
+    power_dbm: dp.power_dbm,
     onClick: () => selectDp(dp),
   }));
 
@@ -312,8 +324,8 @@ export default function MapPage() {
 
       {/* Main content: Map + Side Panel */}
       <div className="flex-1 flex relative">
-        {/* Map - takes remaining space */}
-        <div className="flex-1 relative min-w-0">
+        {/* Map - takes remaining space, shifts left when panel open */}
+        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || selectedDp) ? 'map-with-panel' : ''}`}>
           <Map
             center={mapCenter}
             zoom={mapZoom}
@@ -341,7 +353,7 @@ export default function MapPage() {
 
         {/* Side Panel - Form */}
         {(showForm || selectedDp) && (
-          <div className="fixed inset-y-0 right-0 z-50 w-full max-w-md sm:relative sm:max-w-lg lg:max-w-xl animate-slide-in-right">
+          <div className="fixed inset-y-0 right-0 z-50 w-[400px] sm:w-[440px] lg:w-[480px] animate-slide-in-right">
             <div className="h-full flex flex-col bg-slate-900 border-l border-slate-800 shadow-2xl shadow-black/50">
               {/* Add/Edit DP Form */}
               {showForm && (

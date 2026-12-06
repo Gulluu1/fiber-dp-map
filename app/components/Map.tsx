@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -14,6 +14,9 @@ interface MapProps {
     position: [number, number];
     franchise: "GTPL" | "RADINET";
     dp_number: string;
+    cable: string;
+    input_core_no: number;
+    power_dbm: number;
     onClick: () => void;
   }>;
   selectedMarkerId: string | null;
@@ -72,6 +75,38 @@ function createCustomIcon(franchise: "GTPL" | "RADINET", isSelected: boolean) {
   });
 }
 
+function createLabelIcon(dpNumber: string, franchise: "GTPL" | "RADINET", isSelected: boolean) {
+  const colorDark = franchiseColorDark[franchise];
+  const size = isSelected ? 28 : 22;
+  // Label anchor: center horizontally, below the pin tip
+  const labelAnchorY = size + 16;
+
+  return L.divIcon({
+    className: "dp-label-marker",
+    html: `
+      <div style="
+        white-space: nowrap;
+        background: rgba(15, 23, 42, 0.95);
+        color: white;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 600;
+        font-family: monospace;
+        border: 1px solid ${colorDark};
+        box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+        pointer-events: none;
+        transform: translateX(-50%);
+      ">
+        ${dpNumber}
+      </div>
+    `,
+    iconSize: [1, 1], // Minimal size, content determines actual size
+    iconAnchor: [0, labelAnchorY],
+    popupAnchor: [0, 0],
+  });
+}
+
 export function Map({
   center,
   zoom,
@@ -83,9 +118,11 @@ export function Map({
 }: MapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const markersRef = useRef<Record<string, L.Marker>>({});
+  const pinMarkersRef = useRef<Record<string, L.Marker>>({});
+  const labelMarkersRef = useRef<Record<string, L.Marker>>({});
   const clickHandlerRef = useRef<(e: L.LeafletMouseEvent) => void>(() => {});
   const addingMarkerRef = useRef(addingMarker);
+  const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
 
   // Keep addingMarkerRef in sync
   useEffect(() => {
@@ -134,6 +171,11 @@ export function Map({
       map.off("click", clickHandlerRef.current);
       map.off("contextmenu");
       map.off("moveend");
+      // Clean up all markers
+      Object.values(pinMarkersRef.current).forEach(m => map.removeLayer(m));
+      Object.values(labelMarkersRef.current).forEach(m => map.removeLayer(m));
+      pinMarkersRef.current = {};
+      labelMarkersRef.current = {};
       map.remove();
       mapRef.current = null;
     };
@@ -144,34 +186,64 @@ export function Map({
     if (!mapRef.current) return;
 
     const currentIds = new Set(markers.map((m) => m.id));
-    const existingIds = Object.keys(markersRef.current);
+    const existingPinIds = Object.keys(pinMarkersRef.current);
+    const existingLabelIds = Object.keys(labelMarkersRef.current);
 
-    // Remove markers that no longer exist
-    for (const id of existingIds) {
+    // Remove pin markers that no longer exist
+    for (const id of existingPinIds) {
       if (!currentIds.has(id)) {
-        const marker = markersRef.current[id];
+        const marker = pinMarkersRef.current[id];
         if (marker) {
           mapRef.current?.removeLayer(marker);
-          delete markersRef.current[id];
+          delete pinMarkersRef.current[id];
+        }
+      }
+    }
+
+    // Remove label markers that no longer exist
+    for (const id of existingLabelIds) {
+      if (!currentIds.has(id)) {
+        const marker = labelMarkersRef.current[id];
+        if (marker) {
+          mapRef.current?.removeLayer(marker);
+          delete labelMarkersRef.current[id];
         }
       }
     }
 
     // Add or update markers
     for (const markerData of markers) {
-      let marker = markersRef.current[markerData.id];
-
       const isSelected = markerData.id === selectedMarkerId;
-      const icon = createCustomIcon(markerData.franchise, isSelected);
 
-      if (marker) {
-        marker.setLatLng(markerData.position as L.LatLngExpression);
-        marker.setIcon(icon);
+      // Pin marker
+      let pinMarker = pinMarkersRef.current[markerData.id];
+      const pinIcon = createCustomIcon(markerData.franchise, isSelected);
+
+      if (pinMarker) {
+        pinMarker.setLatLng(markerData.position as L.LatLngExpression);
+        pinMarker.setIcon(pinIcon);
       } else {
-        marker = L.marker(markerData.position as L.LatLngExpression, { icon })
+        pinMarker = L.marker(markerData.position as L.LatLngExpression, { icon: pinIcon })
           .addTo(mapRef.current!)
-          .on("click", markerData.onClick);
-        markersRef.current[markerData.id] = marker;
+          .on("click", markerData.onClick)
+          .on("mouseover", () => setHoveredMarkerId(markerData.id))
+          .on("mouseout", () => setHoveredMarkerId(null));
+        pinMarkersRef.current[markerData.id] = pinMarker;
+      }
+
+      // Label marker (always visible, separate from pin)
+      let labelMarker = labelMarkersRef.current[markerData.id];
+      const labelIcon = createLabelIcon(markerData.dp_number, markerData.franchise, isSelected);
+
+      if (labelMarker) {
+        labelMarker.setLatLng(markerData.position as L.LatLngExpression);
+        labelMarker.setIcon(labelIcon);
+      } else {
+        labelMarker = L.marker(markerData.position as L.LatLngExpression, {
+          icon: labelIcon,
+          interactive: false, // Labels don't need mouse events
+        }).addTo(mapRef.current!);
+        labelMarkersRef.current[markerData.id] = labelMarker;
       }
     }
   }, [markers, selectedMarkerId]);
@@ -191,11 +263,65 @@ export function Map({
     }
   }, [center, zoom]);
 
+  // Find hovered marker data
+  const hoveredMarker = markers.find((m) => m.id === hoveredMarkerId);
+
+  // Get screen position for tooltip - use ref to avoid flickering
+  const tooltipPositionRef = useRef<{ x: number; y: number } | null>(null);
+  const [tooltipPosition, setTooltipPosition] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (hoveredMarker && mapRef.current) {
+      const point = mapRef.current.latLngToContainerPoint(hoveredMarker.position as L.LatLngExpression);
+      const newPos = { x: point.x, y: point.y };
+      // Only update if position changed significantly (prevents flickering)
+      if (!tooltipPositionRef.current ||
+          Math.abs(tooltipPositionRef.current.x - newPos.x) > 1 ||
+          Math.abs(tooltipPositionRef.current.y - newPos.y) > 1) {
+        tooltipPositionRef.current = newPos;
+        setTooltipPosition(newPos);
+      }
+    } else {
+      tooltipPositionRef.current = null;
+      setTooltipPosition(null);
+    }
+  }, [hoveredMarker, mapRef.current]);
+
   return (
     <div
       ref={containerRef}
-      className="w-full h-full"
+      className="w-full h-full relative"
       style={{ height: "100%", width: "100%" }}
-    />
+    >
+      {hoveredMarker && tooltipPosition && (
+        <div
+          className="absolute z-40 pointer-events-none"
+          style={{
+            left: tooltipPosition.x + 20,
+            top: tooltipPosition.y - 60,
+            transform: "translateX(-50%)",
+          }}
+        >
+          <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 shadow-xl shadow-black/50 min-w-[200px]">
+            <p className="text-xs font-bold text-white mb-1">{hoveredMarker.dp_number}</p>
+            <p className="text-xs text-slate-300">
+              <span className="font-medium">Franchise:</span>{" "}
+              <span className={hoveredMarker.franchise === "GTPL" ? "text-emerald-400" : "text-amber-400"}>
+                {hoveredMarker.franchise}
+              </span>
+            </p>
+            <p className="text-xs text-slate-300">
+              <span className="font-medium">Cable:</span> {hoveredMarker.cable}
+            </p>
+            <p className="text-xs text-slate-300">
+              <span className="font-medium">Input Core:</span> {hoveredMarker.input_core_no}
+            </p>
+            <p className="text-xs text-slate-300">
+              <span className="font-medium">Power:</span> {hoveredMarker.power_dbm} dBm
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
