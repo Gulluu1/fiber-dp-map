@@ -108,13 +108,29 @@ export async function POST(request: NextRequest) {
   }
   const projectRef = urlMatch[1];
 
-  // Try different pooler regions
-  const regions = ['aws-0-us-east-1', 'aws-0-eu-west-1', 'aws-0-ap-southeast-1'];
+  // Try different connection methods
+  const connectionConfigs = [
+    // Pooler connections (port 6543)
+    ...['aws-0-us-east-1', 'aws-0-eu-west-1', 'aws-0-ap-southeast-1'].map(region => ({
+      connectionString: `postgresql://postgres.${projectRef}:${serviceRoleKey}@${region}.pooler.supabase.com:6543/postgres`,
+      label: `pooler-${region}`
+    })),
+    // Direct connections (port 5432)
+    {
+      connectionString: `postgresql://postgres.${projectRef}:${serviceRoleKey}@db.${projectRef}.supabase.co:5432/postgres`,
+      label: 'direct'
+    },
+    // Pooler with project ref as host
+    {
+      connectionString: `postgresql://postgres.${projectRef}:${serviceRoleKey}@${projectRef}.pooler.supabase.com:6543/postgres`,
+      label: 'pooler-project'
+    },
+  ];
+
   let lastError = '';
 
-  for (const region of regions) {
-    const connectionString = `postgresql://postgres.${projectRef}:${serviceRoleKey}@${region}.pooler.supabase.com:6543/postgres`;
-    const client = new Client({ connectionString, connectionTimeoutMillis: 15000 });
+  for (const config of connectionConfigs) {
+    const client = new Client({ connectionString: config.connectionString, connectionTimeoutMillis: 15000 });
 
     try {
       await client.connect();
@@ -122,7 +138,7 @@ export async function POST(request: NextRequest) {
       await client.end();
 
       // Verify tables exist
-      const verifyClient = new Client({ connectionString, connectionTimeoutMillis: 15000 });
+      const verifyClient = new Client({ connectionString: config.connectionString, connectionTimeoutMillis: 15000 });
       await verifyClient.connect();
       const tables = await verifyClient.query(`
         SELECT table_name FROM information_schema.tables
@@ -133,7 +149,7 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        region,
+        method: config.label,
         tables: tables.rows
       });
     } catch (err) {
