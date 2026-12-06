@@ -83,10 +83,12 @@ function createLabelIcon(dpNumber: string, franchise: "GTPL" | "RADINET", isSele
   const labelWidth = Math.max(dpNumber.length * 7.2 + 16, 140);
   const labelHeight = 26;
 
-  // Pin tip is at iconAnchor [size/2, size] (e.g., [11, 22] for normal, [14, 28] for selected)
-  // Label should be centered horizontally at size/2, and positioned just below pin tip
+  // Pin tip is at geographical point. Label must appear BELOW pin tip.
+  // In Leaflet: iconAnchor = pixel in icon that maps to geographical point.
+  // Negative iconAnchor Y = icon drawn BELOW geographical point.
+  // Label center should be ~15px below pin tip (13px half-height + 2px gap)
   const labelAnchorX = size / 2;
-  const labelAnchorY = size + labelHeight / 2 + 2; // 2px gap below pin tip
+  const labelAnchorY = -(labelHeight / 2 + 2); // -15: label centered 15px below geo point
 
   return L.divIcon({
     className: "dp-label-marker",
