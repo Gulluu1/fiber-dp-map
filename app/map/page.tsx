@@ -7,6 +7,7 @@ import { useAuth } from "@/app/providers/AuthProvider";
 import { DPForm } from "@/app/components/DPForm";
 import { DPDetailPanel } from "@/app/components/DPDetailPanel";
 import { TowerForm } from "@/app/components/TowerForm";
+import { CableRouteForm } from "@/app/components/CableRouteForm";
 
 const Map = dynamic(() => import("@/app/components/Map").then((mod) => mod.Map), {
   ssr: false,
@@ -107,6 +108,14 @@ export default function MapPage() {
   const [pendingTowerLocation, setPendingTowerLocation] = useState<[number, number] | null>(null);
   const [showTowerForm, setShowTowerForm] = useState(false);
 
+  // Cable route drawing state
+  const [drawingCableRoute, setDrawingCableRoute] = useState(false);
+  const [cableRouteSource, setCableRouteSource] = useState<{ type: "tower" | "dp"; id: string; position: [number, number]; franchise: "GTPL" | "RADINET" } | null>(null);
+  const [cableRoutePoints, setCableRoutePoints] = useState<[number, number][]>([]);
+  const [cableRouteTargetDpId, setCableRouteTargetDpId] = useState<string | null>(null);
+  const [showCableRouteForm, setShowCableRouteForm] = useState(false);
+  const [cableRouteFormData, setCableRouteFormData] = useState<{ cableId: string; coreNumber: number } | null>(null);
+
   // Map state
   const [mapCenter, setMapCenter] = useState<[number, number]>([20.5937, 78.9629]); // India center
   const [mapZoom, setMapZoom] = useState(5);
@@ -172,7 +181,9 @@ export default function MapPage() {
 
   const handleMapClick = (lat: number, lng: number) => {
     if (!isOwner) return;
-    if (settingTower) {
+    if (drawingCableRoute && cableRouteSource && !showCableRouteForm) {
+      handleCableRouteMapClick(lat, lng);
+    } else if (settingTower) {
       setSettingTower(false);
       // Set pending location and show tower form
       setPendingTowerLocation([lat, lng]);
@@ -375,6 +386,140 @@ export default function MapPage() {
     setError("");
   };
 
+  const startDrawCableRoute = () => {
+    setDrawingCableRoute(true);
+    setAddingMarker(false);
+    setSettingTower(false);
+    setShowForm(false);
+    setShowTowerForm(false);
+    setCableRouteSource(null);
+    setCableRoutePoints([]);
+    setCableRouteTargetDpId(null);
+    setShowCableRouteForm(false);
+    setCableRouteFormData(null);
+    setSelectedDp(null);
+    setSelectedRoute(null);
+    setSelectedTower(null);
+    setError("");
+  };
+
+  const cancelDrawCableRoute = () => {
+    setDrawingCableRoute(false);
+    setCableRouteSource(null);
+    setCableRoutePoints([]);
+    setCableRouteTargetDpId(null);
+    setShowCableRouteForm(false);
+    setCableRouteFormData(null);
+    setError("");
+  };
+
+  const handleSaveCableRoute = async (data: { cableId: string; coreNumber: number }) => {
+    if (!cableRouteSource || !cableRouteTargetDpId || cableRoutePoints.length < 2) return;
+
+    setIsSubmitting(true);
+    setError("");
+
+    const cable = cables.find(c => c.id === data.cableId);
+    if (!cable) {
+      setIsSubmitting(false);
+      setError("Cable not found");
+      return;
+    }
+
+    const res = await fetch("/api/cable-routes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      body: JSON.stringify({
+        franchise: cableRouteSource.franchise,
+        cable_id: data.cableId,
+        source_type: cableRouteSource.type,
+        source_id: cableRouteSource.id,
+        target_type: "dp",
+        target_id: cableRouteTargetDpId,
+        coordinates: cableRoutePoints,
+      }),
+    });
+
+    const result = await res.json();
+    if (!res.ok) {
+      setIsSubmitting(false);
+      setError(result.error || "Failed to create cable route");
+      return;
+    }
+
+    setCableRoutes(prev => [...prev, {
+      ...result.route,
+      cableName: cable.name,
+    }]);
+
+    cancelDrawCableRoute();
+    setIsSubmitting(false);
+  };
+
+  const cancelCableRouteForm = () => {
+    cancelDrawCableRoute();
+  };
+
+  const handleCableRouteMapClick = (lat: number, lng: number) => {
+    if (!drawingCableRoute || !isOwner) return;
+
+    if (!cableRouteSource) {
+      // First click - should be on a tower
+      const tower = towers.find(t => t.latitude === lat && t.longitude === lng);
+      if (tower) {
+        setCableRouteSource({
+          type: "tower",
+          id: tower.id,
+          position: [tower.latitude, tower.longitude],
+          franchise: tower.franchise
+        });
+        setCableRoutePoints([[tower.longitude, tower.latitude]]); // Start with tower position [lng, lat]
+        setError("");
+      } else {
+        setError("First click must be on a Tower / Main Point");
+      }
+    } else if (!showCableRouteForm) {
+      // Intermediate clicks - add points to route
+      setCableRoutePoints(prev => [...prev, [lng, lat]]);
+    }
+  };
+
+  const selectDp = (dp: DP) => {
+    // If in cable route drawing mode and we have a source, this is the target DP
+    if (drawingCableRoute && cableRouteSource && !showCableRouteForm) {
+      // Check if same franchise
+      if (dp.franchise !== cableRouteSource.franchise) {
+        setError(`Target DP must be same franchise (${cableRouteSource.franchise})`);
+        return;
+      }
+
+      // Add DP as final point
+      const finalPoints: [number, number][] = [...cableRoutePoints, [dp.longitude, dp.latitude]];
+      setCableRoutePoints(finalPoints);
+      setCableRouteTargetDpId(dp.id);
+
+      // Show form to select cable and core
+      const availableCables = cables.filter(c => c.franchise === cableRouteSource.franchise);
+      if (availableCables.length === 0) {
+        setError(`No cables available for ${cableRouteSource.franchise}`);
+        return;
+      }
+
+      setShowCableRouteForm(true);
+      setCableRouteFormData({ cableId: availableCables[0].id, coreNumber: 1 });
+      setSelectedDp(null);
+      setError("");
+      return;
+    }
+
+    // Normal DP selection
+    setSelectedDp(dp);
+    setSelectedRoute(null);
+    setSelectedTower(null);
+    setMapCenter([dp.latitude, dp.longitude]);
+    setMapZoom(17);
+  };
+
   const startEditDp = (dp: DP) => {
     setEditingDp(dp);
     setAddingMarker(false);
@@ -391,15 +536,8 @@ export default function MapPage() {
     setEditingDp(null);
     setAddingMarker(false);
     setSettingTower(false);
+    cancelDrawCableRoute();
     setError("");
-  };
-
-  const selectDp = (dp: DP) => {
-    setSelectedDp(dp);
-    setSelectedRoute(null);
-    setSelectedTower(null);
-    setMapCenter([dp.latitude, dp.longitude]);
-    setMapZoom(17);
   };
 
   const selectRoute = (route: CableRoute) => {
@@ -504,7 +642,7 @@ export default function MapPage() {
           {/* Set Tower Button - Visible for Owner in toolbar */}
           <button
             onClick={startSetTower}
-            disabled={addingMarker || settingTower}
+            disabled={addingMarker || settingTower || drawingCableRoute}
             className="w-14 h-14 rounded-full bg-amber-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-amber-600/50 transition-all hover:bg-amber-500 hover:shadow-2xl hover:shadow-amber-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
             aria-label={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
@@ -515,6 +653,22 @@ export default function MapPage() {
               <path d="M4 16h16"/>
               <path d="M8 12v8"/>
               <path d="M16 12v8"/>
+            </svg>
+          </button>
+
+          {/* Draw Cable Route Button - Visible for Owner in toolbar */}
+          <button
+            onClick={startDrawCableRoute}
+            disabled={addingMarker || settingTower || drawingCableRoute}
+            className="w-14 h-14 rounded-full bg-emerald-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-emerald-600/50 transition-all hover:bg-emerald-500 hover:shadow-2xl hover:shadow-emerald-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            title={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
+            aria-label={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
+            aria-pressed={drawingCableRoute}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="flex-shrink-0">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20"/>
+              <path d="M3 4h13M3 8h13M3 12h13M3 16h13"/>
             </svg>
           </button>
         </div>
@@ -538,6 +692,9 @@ export default function MapPage() {
             onTowerClick={selectTower}
             settingTower={settingTower}
             role={role}
+            drawingCableRoute={drawingCableRoute}
+            cableRouteSource={cableRouteSource}
+            cableRoutePoints={cableRoutePoints}
           />
 
           {/* Adding marker indicator */}
@@ -545,6 +702,34 @@ export default function MapPage() {
             <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-amber-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse">
               {settingTower ? "Click on map to set Tower location" : "Click on map to place new DP"}
             </div>
+          )}
+
+          {/* Cable route drawing indicator */}
+          {drawingCableRoute && isOwner && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-emerald-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse">
+              {!cableRouteSource
+                ? "Click on a Tower to start cable route"
+                : !showCableRouteForm
+                  ? "Click on map for route points, then click on a DP to finish"
+                  : "Fill cable details in side panel"}
+            </div>
+          )}
+
+          {/* Drawing route preview line */}
+          {drawingCableRoute && cableRoutePoints.length > 0 && (
+            <svg className="absolute inset-0 pointer-events-none z-30" style={{ width: '100%', height: '100%' }}>
+              <polyline
+                points={cableRoutePoints.map(([lng, lat]) => {
+                  // This needs map projection - we'll handle in Map component instead
+                  return `${lng},${lat}`;
+                }).join(' ')}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeDasharray="8,4"
+                style={{ color: cableRouteSource?.franchise === 'GTPL' ? '#10b981' : '#f59e0b' }}
+              />
+            </svg>
           )}
 
           {/* Loading overlay */}
@@ -586,6 +771,20 @@ export default function MapPage() {
                     isLoading={isSubmitting}
                     initialData={editingTower}
                     isEditing={!!editingTower}
+                  />
+                </div>
+              )}
+
+              {/* Cable Route Form */}
+              {showCableRouteForm && cableRouteSource && (
+                <div className="flex-1 overflow-y-auto">
+                  <CableRouteForm
+                    cables={cables}
+                    onSubmit={handleSaveCableRoute}
+                    onCancel={cancelCableRouteForm}
+                    isLoading={isSubmitting}
+                    initialData={cableRouteFormData}
+                    sourceFranchise={cableRouteSource.franchise as "GTPL" | "RADINET"}
                   />
                 </div>
               )}

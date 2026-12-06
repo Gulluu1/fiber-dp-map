@@ -47,6 +47,10 @@ interface MapProps {
   onTowerClick: (tower: any) => void;
   settingTower: boolean;
   role: "owner" | "engineer" | null;
+  // Cable route drawing props
+  drawingCableRoute?: boolean;
+  cableRouteSource?: { type: "tower" | "dp"; id: string; position: [number, number]; franchise: "GTPL" | "RADINET" } | null;
+  cableRoutePoints?: [number, number][];
 }
 
 const franchiseColors = {
@@ -251,6 +255,9 @@ export function Map({
   onTowerClick,
   settingTower,
   role,
+  drawingCableRoute,
+  cableRouteSource,
+  cableRoutePoints,
 }: MapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -260,6 +267,7 @@ export function Map({
   const towerLabelMarkersRef = useRef<Record<string, L.Marker>>({});
   const cablePolylinesRef = useRef<Record<string, L.Polyline>>({});
   const distanceLabelsRef = useRef<Record<string, L.Marker>>({});
+  const drawingPolylineRef = useRef<L.Polyline | null>(null);
   const clickHandlerRef = useRef<(e: L.LeafletMouseEvent) => void>(() => {});
   const onClickRef = useRef(onClick);
   const onMoveEndRef = useRef(onMoveEnd);
@@ -275,6 +283,31 @@ export function Map({
   useEffect(() => { addingMarkerRef.current = addingMarker; }, [addingMarker]);
   useEffect(() => { settingTowerRef.current = settingTower; }, [settingTower]);
   useEffect(() => { roleRef.current = role; }, [role]);
+
+  // Update drawing polyline preview
+  useEffect(() => {
+    if (!mapRef.current) return;
+
+    // Remove existing drawing polyline
+    if (drawingPolylineRef.current) {
+      mapRef.current.removeLayer(drawingPolylineRef.current);
+      drawingPolylineRef.current = null;
+    }
+
+    // Add new drawing polyline if in drawing mode with points
+    if (drawingCableRoute && cableRoutePoints && cableRoutePoints.length >= 2) {
+      const color = cableRouteSource?.franchise === "GTPL" ? "#10b981" : "#f59e0b";
+      const latLngs = cableRoutePoints.map(([lng, lat]) => [lat, lng] as L.LatLngExpression);
+
+      drawingPolylineRef.current = L.polyline(latLngs, {
+        color,
+        weight: 3,
+        opacity: 0.8,
+        dashArray: "8, 4",
+        dashOffset: "0",
+      }).addTo(mapRef.current);
+    }
+  }, [drawingCableRoute, cableRoutePoints, cableRouteSource]);
 
   // Initialize map
   useEffect(() => {
@@ -319,6 +352,10 @@ export function Map({
       map.off("click", clickHandlerRef.current);
       map.off("contextmenu");
       map.off("moveend");
+      if (drawingPolylineRef.current) {
+        map.removeLayer(drawingPolylineRef.current);
+        drawingPolylineRef.current = null;
+      }
       Object.values(pinMarkersRef.current).forEach(m => map.removeLayer(m));
       Object.values(labelMarkersRef.current).forEach(m => map.removeLayer(m));
       Object.values(towerMarkersRef.current).forEach(m => map.removeLayer(m));

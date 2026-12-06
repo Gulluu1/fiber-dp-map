@@ -184,3 +184,72 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 }
+
+export async function PUT(request: NextRequest) {
+  const authError = checkEditorRole(request);
+  if (authError) return authError;
+
+  try {
+    const body = await request.json();
+    const { id, target_id, coordinates } = body;
+
+    if (!id) {
+      return NextResponse.json({ error: "id is required" }, { status: 400 });
+    }
+
+    const supabase = getSupabaseAdmin();
+    const updateData: any = {};
+    if (target_id) updateData.target_id = target_id;
+    if (coordinates) {
+      updateData.route_geometry = { type: "LineString", coordinates };
+      updateData.length_meters = calculateRouteLength(coordinates as [number, number][]);
+    }
+
+    const { data, error } = await supabase
+      .from("cable_routes")
+      .update(updateData)
+      .eq("id", id)
+      .select()
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    if (!data) {
+      return NextResponse.json({ error: "Route not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ route: data });
+  } catch (err) {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  const authError = checkEditorRole(request);
+  if (authError) return authError;
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    if (!id) {
+      return NextResponse.json({ error: "id is required" }, { status: 400 });
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase
+      .from("cable_routes")
+      .delete()
+      .eq("id", id);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  }
+}
