@@ -78,9 +78,15 @@ function createCustomIcon(franchise: "GTPL" | "RADINET", isSelected: boolean) {
 function createLabelIcon(dpNumber: string, franchise: "GTPL" | "RADINET", isSelected: boolean) {
   const colorDark = franchiseColorDark[franchise];
   const size = isSelected ? 28 : 22;
-  // Pin tip is at iconAnchor [size/2, size]. Label should sit below pin tip.
-  // Label box height ~20px, so anchor at size + 10 puts label just below pin tip.
-  const labelAnchorY = size + 10;
+
+  // Calculate label width: ~7.2px per char at 12px monospace + 16px padding
+  const labelWidth = Math.max(dpNumber.length * 7.2 + 16, 140);
+  const labelHeight = 26;
+
+  // Pin tip is at iconAnchor [size/2, size] (e.g., [11, 22] for normal, [14, 28] for selected)
+  // Label should be centered horizontally at size/2, and positioned just below pin tip
+  const labelAnchorX = size / 2;
+  const labelAnchorY = size + labelHeight / 2 + 2; // 2px gap below pin tip
 
   return L.divIcon({
     className: "dp-label-marker",
@@ -89,7 +95,7 @@ function createLabelIcon(dpNumber: string, franchise: "GTPL" | "RADINET", isSele
         white-space: nowrap;
         background: rgba(15, 23, 42, 0.98);
         color: white;
-        padding: 3px 8px;
+        padding: 4px 8px;
         border-radius: 4px;
         font-size: 12px;
         font-weight: 700;
@@ -97,13 +103,14 @@ function createLabelIcon(dpNumber: string, franchise: "GTPL" | "RADINET", isSele
         border: 2px solid ${colorDark};
         box-shadow: 0 2px 10px rgba(0,0,0,0.5);
         pointer-events: none;
+        width: ${labelWidth}px;
+        text-align: center;
       ">
         ${dpNumber}
       </div>
     `,
-    // Use actual content size for proper centering
-    iconSize: [100, 24],
-    iconAnchor: [50, labelAnchorY],
+    iconSize: [labelWidth, labelHeight],
+    iconAnchor: [labelAnchorX, labelAnchorY],
     popupAnchor: [0, 0],
   });
 }
