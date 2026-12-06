@@ -27,6 +27,10 @@ interface MapProps {
     position: [number, number];
     franchise: "GTPL" | "RADINET";
     name: string;
+    latitude: number;
+    longitude: number;
+    description: string | null;
+    created_at: string;
   }>;
   cableRoutes: Array<{
     id: string;
@@ -218,23 +222,20 @@ export function Map({
   const cablePolylinesRef = useRef<Record<string, L.Polyline>>({});
   const distanceLabelsRef = useRef<Record<string, L.Marker>>({});
   const clickHandlerRef = useRef<(e: L.LeafletMouseEvent) => void>(() => {});
+  const onClickRef = useRef(onClick);
+  const onMoveEndRef = useRef(onMoveEnd);
   const addingMarkerRef = useRef(addingMarker);
   const settingTowerRef = useRef(settingTower);
   const roleRef = useRef(role);
   const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
   const [hoveredRouteId, setHoveredRouteId] = useState<string | null>(null);
 
-  useEffect(() => {
-    addingMarkerRef.current = addingMarker;
-  }, [addingMarker]);
-
-  useEffect(() => {
-    settingTowerRef.current = settingTower;
-  }, [settingTower]);
-
-  useEffect(() => {
-    roleRef.current = role;
-  }, [role]);
+  // Keep refs updated with latest props
+  useEffect(() => { onClickRef.current = onClick; }, [onClick]);
+  useEffect(() => { onMoveEndRef.current = onMoveEnd; }, [onMoveEnd]);
+  useEffect(() => { addingMarkerRef.current = addingMarker; }, [addingMarker]);
+  useEffect(() => { settingTowerRef.current = settingTower; }, [settingTower]);
+  useEffect(() => { roleRef.current = role; }, [role]);
 
   // Initialize map
   useEffect(() => {
@@ -256,9 +257,9 @@ export function Map({
 
     clickHandlerRef.current = (e: L.LeafletMouseEvent) => {
       if (settingTowerRef.current && roleRef.current === "owner") {
-        onClick(e.latlng.lat, e.latlng.lng);
+        onClickRef.current(e.latlng.lat, e.latlng.lng);
       } else if (addingMarkerRef.current) {
-        onClick(e.latlng.lat, e.latlng.lng);
+        onClickRef.current(e.latlng.lat, e.latlng.lng);
       }
     };
     map.on("click", clickHandlerRef.current);
@@ -272,7 +273,7 @@ export function Map({
     map.on("moveend", () => {
       const newCenter = map.getCenter();
       const newZoom = map.getZoom();
-      onMoveEnd([newCenter.lat, newCenter.lng], newZoom);
+      onMoveEndRef.current([newCenter.lat, newCenter.lng], newZoom);
     });
 
     return () => {
