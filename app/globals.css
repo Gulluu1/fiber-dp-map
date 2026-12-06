@@ -81,11 +81,7 @@
 }
 
 .custom-dp-marker {
-  transition: transform 0.1s ease;
-}
-
-.custom-dp-marker:hover {
-  transform: rotate(-45deg) scale(1.1) !important;
+  /* No hover transform - pin stays fixed at geo position */
 }
 
 /* Map panel shift */
