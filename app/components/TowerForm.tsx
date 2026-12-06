@@ -1,31 +1,55 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 interface TowerFormProps {
   latitude: number;
   longitude: number;
-  onSubmit: (data: { name: string; franchise: "GTPL" | "RADINET"; description: string }) => void;
+  onSubmit: (data: { name: string; franchise: "GTPL" | "RADINET"; description: string; id?: string }) => void;
   onCancel: () => void;
   isLoading: boolean;
+  initialData?: {
+    id: string;
+    name: string;
+    franchise: "GTPL" | "RADINET";
+    description: string | null;
+  } | null;
+  isEditing?: boolean;
 }
 
-export function TowerForm({ latitude, longitude, onSubmit, onCancel, isLoading }: TowerFormProps) {
+export function TowerForm({ latitude, longitude, onSubmit, onCancel, isLoading, initialData, isEditing }: TowerFormProps) {
   const [name, setName] = useState("");
   const [franchise, setFranchise] = useState<"GTPL" | "RADINET">("GTPL");
   const [description, setDescription] = useState("");
 
+  useEffect(() => {
+    if (initialData) {
+      setName(initialData.name);
+      setFranchise(initialData.franchise);
+      setDescription(initialData.description || "");
+    } else {
+      setName("");
+      setFranchise("GTPL");
+      setDescription("");
+    }
+  }, [initialData]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    onSubmit({ name: name.trim(), franchise, description: description.trim() });
+    onSubmit({
+      name: name.trim(),
+      franchise,
+      description: description.trim(),
+      id: initialData?.id
+    });
   };
 
   return (
     <div className="flex-1 flex flex-col animate-slide-in-right">
       {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
-        <h3 className="text-lg font-semibold text-white">Add Tower / Main Point</h3>
+        <h3 className="text-lg font-semibold text-white">{isEditing ? "Edit Tower / Main Point" : "Add Tower / Main Point"}</h3>
         <button onClick={onCancel} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors" aria-label="Close">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <line x1="18" y1="6" x2="6" y2="18" />
@@ -122,7 +146,7 @@ export function TowerForm({ latitude, longitude, onSubmit, onCancel, isLoading }
             disabled={isLoading || !name.trim()}
             className="flex-1 rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-amber-500 disabled:opacity-50"
           >
-            {isLoading ? "Saving..." : "Save Tower"}
+            {isLoading ? "Saving..." : isEditing ? "Update Tower" : "Save Tower"}
           </button>
         </div>
       </form>

@@ -88,3 +88,77 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 }
+
+export async function PUT(request: NextRequest) {
+  const authError = checkOwnerRole(request);
+  if (authError) return authError;
+
+  try {
+    const body = await request.json();
+    const { id, franchise, name, description } = body;
+
+    if (!id) {
+      return NextResponse.json({ error: "id is required" }, { status: 400 });
+    }
+
+    if (franchise && !["GTPL", "RADINET"].includes(franchise)) {
+      return NextResponse.json(
+        { error: "franchise must be GTPL or RADINET" },
+        { status: 400 }
+      );
+    }
+
+    const supabase = getSupabaseAdmin();
+    const updateData: any = {};
+    if (franchise) updateData.franchise = franchise;
+    if (name) updateData.name = name.trim();
+    if (description !== undefined) updateData.description = description?.trim() || null;
+
+    const { data, error } = await supabase
+      .from("tower_points")
+      .update(updateData)
+      .eq("id", id)
+      .select()
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    if (!data) {
+      return NextResponse.json({ error: "Tower not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ tower: data });
+  } catch (err) {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  const authError = checkOwnerRole(request);
+  if (authError) return authError;
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    if (!id) {
+      return NextResponse.json({ error: "id is required" }, { status: 400 });
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase
+      .from("tower_points")
+      .delete()
+      .eq("id", id);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  }
+}

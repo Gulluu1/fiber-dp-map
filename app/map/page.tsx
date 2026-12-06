@@ -98,6 +98,7 @@ export default function MapPage() {
   const [selectedDp, setSelectedDp] = useState<DP | null>(null);
   const [selectedRoute, setSelectedRoute] = useState<CableRoute | null>(null);
   const [selectedTower, setSelectedTower] = useState<Tower | null>(null);
+  const [editingTower, setEditingTower] = useState<Tower | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -189,34 +190,48 @@ export default function MapPage() {
     name: string;
     franchise: "GTPL" | "RADINET";
     description: string;
+    id?: string;
   }) => {
-    if (!pendingTowerLocation) return;
-
     setIsSubmitting(true);
     setError("");
 
-    const res = await fetch("/api/towers", {
-      method: "POST",
+    const isEditing = !!data.id;
+    const method = isEditing ? "PUT" : "POST";
+    const url = isEditing ? `/api/towers?id=${data.id}` : "/api/towers";
+
+    const body: any = {
+      franchise: data.franchise,
+      name: data.name,
+      description: data.description,
+    };
+
+    if (!isEditing && pendingTowerLocation) {
+      body.latitude = pendingTowerLocation[0];
+      body.longitude = pendingTowerLocation[1];
+    }
+
+    const res = await fetch(url, {
+      method,
       headers: { "Content-Type": "application/json", "x-user-role": role || "" },
-      body: JSON.stringify({
-        franchise: data.franchise,
-        name: data.name,
-        latitude: pendingTowerLocation[0],
-        longitude: pendingTowerLocation[1],
-        description: data.description,
-      }),
+      body: JSON.stringify(body),
     });
 
     const result = await res.json();
     if (!res.ok) {
       setIsSubmitting(false);
-      setError(result.error || "Failed to create tower");
+      setError(result.error || (isEditing ? "Failed to update tower" : "Failed to create tower"));
       return;
     }
 
-    setTowers((prev) => [...prev, result.tower]);
+    if (isEditing) {
+      setTowers((prev) => prev.map((t) => (t.id === data.id ? result.tower : t)));
+    } else {
+      setTowers((prev) => [...prev, result.tower]);
+    }
+
     setPendingTowerLocation(null);
     setShowTowerForm(false);
+    setEditingTower(null);
     setIsSubmitting(false);
   };
 
@@ -224,6 +239,7 @@ export default function MapPage() {
     setPendingTowerLocation(null);
     setShowTowerForm(false);
     setSettingTower(false);
+    setEditingTower(null);
     setError("");
   };
 
@@ -310,6 +326,37 @@ export default function MapPage() {
 
     setDps((prev) => prev.filter((dp) => dp.id !== id));
     setSelectedDp(null);
+    setIsDeleting(null);
+  };
+
+  const handleEditTower = async (tower: Tower) => {
+    setEditingTower(tower);
+    setShowTowerForm(true);
+    setSettingTower(false);
+    setSelectedTower(null);
+    setError("");
+  };
+
+  const handleDeleteTower = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this tower?")) return;
+
+    setIsDeleting(id);
+    setError("");
+
+    const res = await fetch(`/api/towers?id=${id}`, {
+      method: "DELETE",
+      headers: { "x-user-role": role || "" },
+    });
+
+    if (!res.ok) {
+      const result = await res.json();
+      setIsDeleting(null);
+      setError(result.error || "Failed to delete tower");
+      return;
+    }
+
+    setTowers((prev) => prev.filter((tower) => tower.id !== id));
+    setSelectedTower(null);
     setIsDeleting(null);
   };
 
@@ -411,7 +458,7 @@ export default function MapPage() {
     onClick: () => selectDp(dp),
   }));
 
-  const towerMarkers = towers.map((tower) => ({
+  const towerMarkers = towers.map((tower, index) => ({
     id: tower.id,
     position: [tower.latitude, tower.longitude] as [number, number],
     franchise: tower.franchise,
@@ -420,6 +467,7 @@ export default function MapPage() {
     longitude: tower.longitude,
     description: tower.description,
     created_at: tower.created_at,
+    towerNumber: index + 1, // Tower number based on creation order
   }));
 
   const routeData = cableRoutes.map((route) => ({
@@ -527,15 +575,17 @@ export default function MapPage() {
                 </div>
               )}
 
-              {/* Add Tower Form */}
-              {showTowerForm && pendingTowerLocation && (
+              {/* Add/Edit Tower Form */}
+              {showTowerForm && (pendingTowerLocation || editingTower) && (
                 <div className="flex-1 overflow-y-auto">
                   <TowerForm
-                    latitude={pendingTowerLocation[0]}
-                    longitude={pendingTowerLocation[1]}
+                    latitude={editingTower ? editingTower.latitude : pendingTowerLocation![0]}
+                    longitude={editingTower ? editingTower.longitude : pendingTowerLocation![1]}
                     onSubmit={handleSaveTower}
                     onCancel={cancelTowerForm}
                     isLoading={isSubmitting}
+                    initialData={editingTower}
+                    isEditing={!!editingTower}
                   />
                 </div>
               )}
@@ -578,8 +628,12 @@ export default function MapPage() {
                   <TowerDetailPanel
                     tower={selectedTower}
                     onClose={closeDetail}
-                    onEdit={() => {}}
-                    onDelete={() => {}}
+                    onEdit={() => {
+                      if (selectedTower) handleEditTower(selectedTower);
+                    }}
+                    onDelete={() => {
+                      if (selectedTower) handleDeleteTower(selectedTower.id);
+                    }}
                     isOwner={isOwner}
                   />
                 </div>

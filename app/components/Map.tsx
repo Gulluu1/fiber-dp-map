@@ -31,6 +31,7 @@ interface MapProps {
     longitude: number;
     description: string | null;
     created_at: string;
+    towerNumber: number;
   }>;
   cableRoutes: Array<{
     id: string;
@@ -199,6 +200,43 @@ function createDistanceLabel(text: string, franchise: "GTPL" | "RADINET") {
   });
 }
 
+function createTowerLabelIcon(towerNumber: number, franchise: "GTPL" | "RADINET", isSelected: boolean) {
+  const colorDark = franchiseColorDark[franchise];
+  const labelText = `Tower ${towerNumber} - ${franchise}`;
+  const labelWidth = Math.max(labelText.length * 7.2 + 16, 160);
+  const labelHeight = 26;
+  const size = isSelected ? 32 : 26;
+
+  const labelAnchorX = size / 2;
+  const labelAnchorY = -(labelHeight / 2 + 2);
+
+  return L.divIcon({
+    className: "tower-label-marker",
+    html: `
+      <div style="
+        white-space: nowrap;
+        background: rgba(15, 23, 42, 0.98);
+        color: white;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 700;
+        font-family: monospace;
+        border: 2px solid ${colorDark};
+        box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        pointer-events: none;
+        width: ${labelWidth}px;
+        text-align: center;
+      ">
+        ${labelText}
+      </div>
+    `,
+    iconSize: [labelWidth, labelHeight],
+    iconAnchor: [labelAnchorX, labelAnchorY],
+    popupAnchor: [0, 0],
+  });
+}
+
 export function Map({
   center,
   zoom,
@@ -219,6 +257,7 @@ export function Map({
   const pinMarkersRef = useRef<Record<string, L.Marker>>({});
   const labelMarkersRef = useRef<Record<string, L.Marker>>({});
   const towerMarkersRef = useRef<Record<string, L.Marker>>({});
+  const towerLabelMarkersRef = useRef<Record<string, L.Marker>>({});
   const cablePolylinesRef = useRef<Record<string, L.Polyline>>({});
   const distanceLabelsRef = useRef<Record<string, L.Marker>>({});
   const clickHandlerRef = useRef<(e: L.LeafletMouseEvent) => void>(() => {});
@@ -283,11 +322,13 @@ export function Map({
       Object.values(pinMarkersRef.current).forEach(m => map.removeLayer(m));
       Object.values(labelMarkersRef.current).forEach(m => map.removeLayer(m));
       Object.values(towerMarkersRef.current).forEach(m => map.removeLayer(m));
+      Object.values(towerLabelMarkersRef.current).forEach(m => map.removeLayer(m));
       Object.values(cablePolylinesRef.current).forEach(p => map.removeLayer(p));
       Object.values(distanceLabelsRef.current).forEach(m => map.removeLayer(m));
       pinMarkersRef.current = {};
       labelMarkersRef.current = {};
       towerMarkersRef.current = {};
+      towerLabelMarkersRef.current = {};
       cablePolylinesRef.current = {};
       distanceLabelsRef.current = {};
       map.remove();
@@ -362,14 +403,25 @@ export function Map({
     if (!mapRef.current) return;
 
     const currentIds = new Set(towers.map((t) => t.id));
-    const existingIds = Object.keys(towerMarkersRef.current);
+    const existingMarkerIds = Object.keys(towerMarkersRef.current);
+    const existingLabelIds = Object.keys(towerLabelMarkersRef.current);
 
-    for (const id of existingIds) {
+    for (const id of existingMarkerIds) {
       if (!currentIds.has(id)) {
         const marker = towerMarkersRef.current[id];
         if (marker) {
           mapRef.current?.removeLayer(marker);
           delete towerMarkersRef.current[id];
+        }
+      }
+    }
+
+    for (const id of existingLabelIds) {
+      if (!currentIds.has(id)) {
+        const marker = towerLabelMarkersRef.current[id];
+        if (marker) {
+          mapRef.current?.removeLayer(marker);
+          delete towerLabelMarkersRef.current[id];
         }
       }
     }
@@ -389,6 +441,21 @@ export function Map({
           .on("mouseover", () => setHoveredMarkerId(`tower-${tower.id}`))
           .on("mouseout", () => setHoveredMarkerId(null));
         towerMarkersRef.current[tower.id] = marker;
+      }
+
+      // Tower label
+      let labelMarker = towerLabelMarkersRef.current[tower.id];
+      const labelIcon = createTowerLabelIcon(tower.towerNumber, tower.franchise, isSelected);
+
+      if (labelMarker) {
+        labelMarker.setLatLng(tower.position as L.LatLngExpression);
+        labelMarker.setIcon(labelIcon);
+      } else {
+        labelMarker = L.marker(tower.position as L.LatLngExpression, {
+          icon: labelIcon,
+          interactive: false,
+        }).addTo(mapRef.current!);
+        towerLabelMarkersRef.current[tower.id] = labelMarker;
       }
     }
   }, [towers]);
