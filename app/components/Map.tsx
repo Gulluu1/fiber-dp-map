@@ -78,31 +78,32 @@ function createCustomIcon(franchise: "GTPL" | "RADINET", isSelected: boolean) {
 function createLabelIcon(dpNumber: string, franchise: "GTPL" | "RADINET", isSelected: boolean) {
   const colorDark = franchiseColorDark[franchise];
   const size = isSelected ? 28 : 22;
-  // Label anchor: center horizontally, below the pin tip
-  const labelAnchorY = size + 16;
+  // Pin tip is at iconAnchor [size/2, size]. Label should sit below pin tip.
+  // Label box height ~20px, so anchor at size + 10 puts label just below pin tip.
+  const labelAnchorY = size + 10;
 
   return L.divIcon({
     className: "dp-label-marker",
     html: `
       <div style="
         white-space: nowrap;
-        background: rgba(15, 23, 42, 0.95);
+        background: rgba(15, 23, 42, 0.98);
         color: white;
-        padding: 2px 6px;
+        padding: 3px 8px;
         border-radius: 4px;
-        font-size: 10px;
-        font-weight: 600;
+        font-size: 12px;
+        font-weight: 700;
         font-family: monospace;
-        border: 1px solid ${colorDark};
-        box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+        border: 2px solid ${colorDark};
+        box-shadow: 0 2px 10px rgba(0,0,0,0.5);
         pointer-events: none;
-        transform: translateX(-50%);
       ">
         ${dpNumber}
       </div>
     `,
-    iconSize: [1, 1], // Minimal size, content determines actual size
-    iconAnchor: [0, labelAnchorY],
+    // Use actual content size for proper centering
+    iconSize: [100, 24],
+    iconAnchor: [50, labelAnchorY],
     popupAnchor: [0, 0],
   });
 }
