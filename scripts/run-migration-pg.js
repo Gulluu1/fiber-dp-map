@@ -1,18 +1,20 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+const { Client } = require('pg');
+require('dotenv').config({ path: '.env.local' });
 
-function getSupabaseAdmin() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-  return createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false }
-  });
-}
+const projectRef = 'nnkphsfzjkywmistphog';
+const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+// Try different pooler host formats
+const hosts = [
+  `${projectRef}.pooler.supabase.com`,
+  `aws-0-us-east-1.pooler.supabase.com`,
+  `aws-0-eu-west-1.pooler.supabase.com`,
+  `db.${projectRef}.supabase.co`,  // Direct connection (port 5432)
+];
 
 const migrationSQL = `
 begin;
 
--- Tower/Main Points table
 create table if not exists public.tower_points (
   id uuid primary key default gen_random_uuid(),
   franchise text not null check (franchise in ('GTPL', 'RADINET')),
@@ -26,21 +28,18 @@ create table if not exists public.tower_points (
 
 create index if not exists tower_points_franchise_idx on public.tower_points(franchise);
 
--- Cable Routes table - connects tower to DPs or DP to DP
 create table if not exists public.cable_routes (
   id uuid primary key default gen_random_uuid(),
   franchise text not null check (franchise in ('GTPL', 'RADINET')),
   cable_id uuid not null,
   source_type text not null check (source_type in ('tower', 'dp')),
-  source_id uuid not null, -- tower_points.id or dps.id
+  source_id uuid not null,
   target_type text not null check (target_type in ('dp')),
-  target_id uuid not null, -- dps.id
-  route_geometry jsonb not null, -- GeoJSON LineString coordinates [[lng, lat], ...]
+  target_id uuid not null,
+  route_geometry jsonb not null,
   length_meters double precision not null check (length_meters >= 0),
   created_at timestamp with time zone not null default now(),
   updated_at timestamp with time zone not null default now(),
-
-  -- Ensure cable belongs to correct franchise
   constraint cable_routes_cable_franchise_fk
     foreign key (cable_id, franchise)
     references public.cables(id, franchise)
@@ -52,7 +51,6 @@ create index if not exists cable_routes_cable_id_idx on public.cable_routes(cabl
 create index if not exists cable_routes_source_idx on public.cable_routes(source_type, source_id);
 create index if not exists cable_routes_target_idx on public.cable_routes(target_type, target_id);
 
--- Function to calculate distance between two lat/lng points in meters
 create or replace function public.haversine_distance(
   lat1 double precision, lon1 double precision,
   lat2 double precision, lon2 double precision
@@ -70,7 +68,6 @@ as $$
   );
 $$;
 
--- Trigger to update updated_at
 create or replace function public.update_updated_at_column()
 returns trigger
 language plpgsql
@@ -92,49 +89,48 @@ create trigger cable_routes_updated_at
 before update on public.cable_routes
 for each row execute function public.update_updated_at_column();
 
--- RLS (bypassed via service role)
 alter table public.tower_points enable row level security;
 alter table public.cable_routes enable row level security;
 
 commit;
 `;
 
-export async function POST(request: NextRequest) {
-  // Simple protection - only allow if a secret header is present
-  const authHeader = request.headers.get("x-migration-secret");
-  const expectedSecret = process.env.MIGRATION_SECRET;
-
-  if (!expectedSecret || authHeader !== expectedSecret) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+async function tryConnect(host, port = 6543) {
+  const connectionString = `postgresql://postgres.${projectRef}:${serviceRoleKey}@${host}:${port}/postgres`;
+  const client = new Client({ connectionString, connectionTimeoutMillis: 10000 });
+  
   try {
-    const supabase = getSupabaseAdmin();
-
-    // Execute migration by splitting into individual statements
-    const statements = migrationSQL
-      .split(';')
-      .map(s => s.trim())
-      .filter(s => s.length > 0 && !s.startsWith('--') && s !== 'begin' && s !== 'commit');
-
-    const results = [];
-    for (const statement of statements) {
-      if (statement.trim()) {
-        try {
-          const { error } = await supabase.rpc('exec_sql', { sql: statement + ';' });
-          if (error) {
-            results.push({ statement: statement.substring(0, 100), error: error.message });
-          } else {
-            results.push({ statement: statement.substring(0, 100), success: true });
-          }
-        } catch (err) {
-          results.push({ statement: statement.substring(0, 100), error: String(err) });
-        }
-      }
-    }
-
-    return NextResponse.json({ results });
+    await client.connect();
+    console.log(`Connected to ${host}:${port}`);
+    
+    await client.query(migrationSQL);
+    console.log('Migration executed successfully');
+    
+    const tables = await client.query(`
+      SELECT table_name FROM information_schema.tables 
+      WHERE table_schema = 'public' 
+      AND table_name IN ('tower_points', 'cable_routes')
+    `);
+    console.log('Tables:', tables.rows);
+    
+    await client.end();
+    return true;
   } catch (err) {
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+    console.log(`Failed to connect to ${host}:${port} - ${err.message}`);
+    await client.end().catch(() => {});
+    return false;
   }
 }
+
+async function runMigration() {
+  // Try pooler ports 6543 and 5432
+  for (const host of hosts) {
+    for (const port of [6543, 5432]) {
+      const success = await tryConnect(host, port);
+      if (success) return;
+    }
+  }
+  console.log('All connection attempts failed');
+}
+
+runMigration();
