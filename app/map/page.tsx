@@ -470,7 +470,7 @@ export default function MapPage() {
       {/* Main content: Map + Side Panel */}
       <div className="flex-1 flex relative">
         {/* Map - takes remaining space, shifts left when panel open */}
-        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || selectedDp || selectedRoute || selectedTower) ? 'map-with-panel' : ''}`}>
+        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower) ? 'map-with-panel' : ''}`}>
           <Map
             center={mapCenter}
             zoom={mapZoom}
@@ -503,7 +503,7 @@ export default function MapPage() {
         </div>
 
         {/* Side Panel - Form / Detail / Route / Tower */}
-        {(showForm || selectedDp || selectedRoute || selectedTower) && (
+        {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower) && (
           <div className="fixed inset-y-0 right-0 z-50 w-[400px] sm:w-[440px] lg:w-[480px] animate-slide-in-right">
             <div className="h-full flex flex-col bg-slate-900 border-l border-slate-800 shadow-2xl shadow-black/50">
               {/* Add/Edit DP Form */}
