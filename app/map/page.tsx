@@ -47,6 +47,33 @@ interface Cable {
   core_count: number;
 }
 
+interface Tower {
+  id: string;
+  franchise: "GTPL" | "RADINET";
+  name: string;
+  latitude: number;
+  longitude: number;
+  description: string | null;
+  created_at: string;
+}
+
+interface CableRoute {
+  id: string;
+  franchise: "GTPL" | "RADINET";
+  cable_id: string;
+  cableName: string;
+  source_type: "tower" | "dp";
+  source_id: string;
+  target_type: "dp";
+  target_id: string;
+  route_geometry: {
+    type: "LineString";
+    coordinates: [number, number][];
+  };
+  length_meters: number;
+  created_at: string;
+}
+
 export default function MapPage() {
   const { role, isLoading: authLoading } = useAuth();
   const router = useRouter();
@@ -62,14 +89,19 @@ export default function MapPage() {
 
   const [dps, setDps] = useState<DP[]>([]);
   const [cables, setCables] = useState<Cable[]>([]);
+  const [towers, setTowers] = useState<Tower[]>([]);
+  const [cableRoutes, setCableRoutes] = useState<CableRoute[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingDp, setEditingDp] = useState<DP | null>(null);
   const [selectedDp, setSelectedDp] = useState<DP | null>(null);
+  const [selectedRoute, setSelectedRoute] = useState<CableRoute | null>(null);
+  const [selectedTower, setSelectedTower] = useState<Tower | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [addingMarker, setAddingMarker] = useState(false);
+  const [settingTower, setSettingTower] = useState(false);
 
   // Map state
   const [mapCenter, setMapCenter] = useState<[number, number]>([20.5937, 78.9629]); // India center
@@ -90,22 +122,34 @@ export default function MapPage() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [dpsRes, cablesRes] = await Promise.all([
+      const [dpsRes, cablesRes, towersRes, routesRes] = await Promise.all([
         fetch("/api/dps"),
         fetch("/api/cables"),
+        fetch("/api/towers"),
+        fetch("/api/cable-routes"),
       ]);
 
       const dpsData = await dpsRes.json();
       const cablesData = await cablesRes.json();
+      const towersData = await towersRes.json();
+      const routesData = await routesRes.json();
 
       if (dpsData.dps) setDps(dpsData.dps);
       if (cablesData.cables) setCables(cablesData.cables);
+      if (towersData.towers) setTowers(towersData.towers);
+      if (routesData.routes) {
+        const routesWithCableName = routesData.routes.map((r: CableRoute) => ({
+          ...r,
+          cableName: cables.find(c => c.id === r.cable_id)?.name || "Unknown Cable",
+        }));
+        setCableRoutes(routesWithCableName);
+      }
     } catch (err) {
       setError("Failed to load data");
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [cables]);
 
   useEffect(() => {
     if (!authLoading) {
@@ -116,7 +160,7 @@ export default function MapPage() {
   // Auto-zoom to first DP on initial load
   useEffect(() => {
     if (!isLoading && dps.length > 0) {
-      const firstDp = dps[0]; // DPs are already sorted by creation date (newest first)
+      const firstDp = dps[0];
       setMapCenter([firstDp.latitude, firstDp.longitude]);
       setMapZoom(17);
     }
@@ -124,11 +168,44 @@ export default function MapPage() {
 
   const handleMapClick = (lat: number, lng: number) => {
     if (!isOwner) return;
-    setAddingMarker(false);
-    setEditingDp(null);
-    setMapCenter([lat, lng]);
-    setMapZoom(16);
-    setShowForm(true);
+    if (settingTower) {
+      setSettingTower(false);
+      // Create tower at clicked location
+      createTower(lat, lng);
+    } else if (addingMarker) {
+      setAddingMarker(false);
+      setEditingDp(null);
+      setMapCenter([lat, lng]);
+      setMapZoom(16);
+      setShowForm(true);
+    }
+  };
+
+  const createTower = async (lat: number, lng: number) => {
+    setIsSubmitting(true);
+    setError("");
+
+    const res = await fetch("/api/towers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      body: JSON.stringify({
+        franchise: "GTPL", // Default, user can change in edit
+        name: `Tower ${Date.now().toString().slice(-4)}`,
+        latitude: lat,
+        longitude: lng,
+        description: "Main tower point",
+      }),
+    });
+
+    const result = await res.json();
+    if (!res.ok) {
+      setIsSubmitting(false);
+      setError(result.error || "Failed to create tower");
+      return;
+    }
+
+    setTowers((prev) => [...prev, result.tower]);
+    setIsSubmitting(false);
   };
 
   const handleAddDp = async (data: {
@@ -221,14 +298,25 @@ export default function MapPage() {
     setEditingDp(null);
     setAddingMarker(true);
     setShowForm(false);
+    setSettingTower(false);
+    setError("");
+  };
+
+  const startSetTower = () => {
+    setSettingTower(true);
+    setAddingMarker(false);
+    setShowForm(false);
     setError("");
   };
 
   const startEditDp = (dp: DP) => {
     setEditingDp(dp);
     setAddingMarker(false);
+    setSettingTower(false);
     setShowForm(true);
     setSelectedDp(null);
+    setSelectedRoute(null);
+    setSelectedTower(null);
     setError("");
   };
 
@@ -236,17 +324,48 @@ export default function MapPage() {
     setShowForm(false);
     setEditingDp(null);
     setAddingMarker(false);
+    setSettingTower(false);
     setError("");
   };
 
   const selectDp = (dp: DP) => {
     setSelectedDp(dp);
+    setSelectedRoute(null);
+    setSelectedTower(null);
     setMapCenter([dp.latitude, dp.longitude]);
+    setMapZoom(17);
+  };
+
+  const selectRoute = (route: CableRoute) => {
+    setSelectedRoute(route);
+    setSelectedDp(null);
+    setSelectedTower(null);
+    // Zoom to route bounds
+    if (route.route_geometry.coordinates.length > 0) {
+      const coords = route.route_geometry.coordinates;
+      const lats = coords.map(([_, lat]) => lat);
+      const lngs = coords.map(([lng, _]) => lng);
+      const center: [number, number] = [
+        (Math.max(...lats) + Math.min(...lats)) / 2,
+        (Math.max(...lngs) + Math.min(...lngs)) / 2,
+      ];
+      setMapCenter(center);
+      setMapZoom(16);
+    }
+  };
+
+  const selectTower = (tower: Tower) => {
+    setSelectedTower(tower);
+    setSelectedDp(null);
+    setSelectedRoute(null);
+    setMapCenter([tower.latitude, tower.longitude]);
     setMapZoom(17);
   };
 
   const closeDetail = () => {
     setSelectedDp(null);
+    setSelectedRoute(null);
+    setSelectedTower(null);
   };
 
   const handleMapMove = (center: [number, number], zoom: number) => {
@@ -273,6 +392,24 @@ export default function MapPage() {
     onClick: () => selectDp(dp),
   }));
 
+  const towerMarkers = towers.map((tower) => ({
+    id: tower.id,
+    position: [tower.latitude, tower.longitude] as [number, number],
+    franchise: tower.franchise,
+    name: tower.name,
+  }));
+
+  const routeData = cableRoutes.map((route) => ({
+    id: route.id,
+    franchise: route.franchise,
+    cableName: route.cableName,
+    coordinates: route.route_geometry.coordinates,
+    lengthMeters: route.length_meters,
+    sourceType: route.source_type,
+    sourceId: route.source_id,
+    targetId: route.target_id,
+  }));
+
   return (
     <div className="h-screen flex bg-slate-950">
       {/* Header with controls */}
@@ -284,6 +421,8 @@ export default function MapPage() {
               <span className="hidden sm:block text-slate-500">|</span>
               <p className="text-sm text-slate-400">
                 {dps.length} DP{ dps.length !== 1 ? "s" : "" }
+                {towers.length > 0 && ` | ${towers.length} Tower${towers.length !== 1 ? "s" : ""}`}
+                {cableRoutes.length > 0 && ` | ${cableRoutes.length} Route${cableRoutes.length !== 1 ? "s" : ""}`}
               </p>
             </div>
 
@@ -305,27 +444,45 @@ export default function MapPage() {
 
       {/* Add DP Button - Fixed circular + button, always visible for Owner at top-right */}
       {isOwner && (
-        <button
-          onClick={startAddDp}
-          disabled={addingMarker}
-          className="fixed top-20 right-6 z-[9999] w-14 h-14 rounded-full bg-blue-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-blue-600/50 transition-all hover:bg-blue-500 hover:shadow-2xl hover:shadow-blue-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
-          title={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
-          aria-label={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
-          aria-pressed={addingMarker}
-          style={{ position: 'fixed', top: '80px', right: '24px', zIndex: 9999 }}
-        >
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="flex-shrink-0">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="8" x2="12" y2="16" />
-            <line x1="8" y1="12" x2="16" y2="12" />
-          </svg>
-        </button>
+        <div className="fixed top-20 right-6 z-[9999] flex flex-col items-end gap-2" style={{ position: 'fixed', top: '80px', right: '24px', zIndex: 9999 }}>
+          <button
+            onClick={startAddDp}
+            disabled={addingMarker || settingTower}
+            className="w-14 h-14 rounded-full bg-blue-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-blue-600/50 transition-all hover:bg-blue-500 hover:shadow-2xl hover:shadow-blue-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            title={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
+            aria-label={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
+            aria-pressed={addingMarker}
+          >
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="flex-shrink-0">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="16" />
+              <line x1="8" y1="12" x2="16" y2="12" />
+            </svg>
+          </button>
+
+          {/* Set Tower Button */}
+          <button
+            onClick={startSetTower}
+            disabled={addingMarker || settingTower}
+            className="w-14 h-14 rounded-full bg-amber-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-amber-600/50 transition-all hover:bg-amber-500 hover:shadow-2xl hover:shadow-amber-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            title={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
+            aria-label={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
+            aria-pressed={settingTower}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="flex-shrink-0">
+              <path d="M12 2L4 8v12h16V8L12 2z"/>
+              <path d="M4 16h16"/>
+              <path d="M8 12v8"/>
+              <path d="M16 12v8"/>
+            </svg>
+          </button>
+        </div>
       )}
 
       {/* Main content: Map + Side Panel */}
       <div className="flex-1 flex relative">
         {/* Map - takes remaining space, shifts left when panel open */}
-        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || selectedDp) ? 'map-with-panel' : ''}`}>
+        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || selectedDp || selectedRoute || selectedTower) ? 'map-with-panel' : ''}`}>
           <Map
             center={mapCenter}
             zoom={mapZoom}
@@ -334,12 +491,18 @@ export default function MapPage() {
             markers={markers}
             selectedMarkerId={selectedDp?.id || null}
             addingMarker={addingMarker}
+            towers={towerMarkers}
+            cableRoutes={routeData}
+            onCableRouteClick={selectRoute}
+            onTowerClick={selectTower}
+            settingTower={settingTower}
+            role={role}
           />
 
           {/* Adding marker indicator */}
-          {addingMarker && isOwner && (
+          {(addingMarker || settingTower) && isOwner && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-amber-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse">
-              Click on map to place new DP
+              {settingTower ? "Click on map to set Tower location" : "Click on map to place new DP"}
             </div>
           )}
 
@@ -351,8 +514,8 @@ export default function MapPage() {
           )}
         </div>
 
-        {/* Side Panel - Form */}
-        {(showForm || selectedDp) && (
+        {/* Side Panel - Form / Detail / Route / Tower */}
+        {(showForm || selectedDp || selectedRoute || selectedTower) && (
           <div className="fixed inset-y-0 right-0 z-50 w-[400px] sm:w-[440px] lg:w-[480px] animate-slide-in-right">
             <div className="h-full flex flex-col bg-slate-900 border-l border-slate-800 shadow-2xl shadow-black/50">
               {/* Add/Edit DP Form */}
@@ -372,7 +535,7 @@ export default function MapPage() {
               )}
 
               {/* DP Detail Panel */}
-              {selectedDp && !showForm && (
+              {selectedDp && !showForm && !selectedRoute && !selectedTower && (
                 <div className="flex-1 overflow-y-auto">
                   <DPDetailPanel
                     dp={selectedDp}
@@ -384,6 +547,34 @@ export default function MapPage() {
                       if (selectedDp) handleDeleteDp(selectedDp.id);
                     }}
                     isDeleting={isDeleting === selectedDp?.id}
+                  />
+                </div>
+              )}
+
+              {/* Cable Route Detail Panel */}
+              {selectedRoute && !showForm && !selectedDp && !selectedTower && (
+                <div className="flex-1 overflow-y-auto">
+                  <RouteDetailPanel
+                    route={selectedRoute}
+                    onClose={closeDetail}
+                    cables={cables}
+                    towers={towers}
+                    dps={dps}
+                    onEdit={() => {}}
+                    onDelete={() => {}}
+                  />
+                </div>
+              )}
+
+              {/* Tower Detail Panel */}
+              {selectedTower && !showForm && !selectedDp && !selectedRoute && (
+                <div className="flex-1 overflow-y-auto">
+                  <TowerDetailPanel
+                    tower={selectedTower}
+                    onClose={closeDetail}
+                    onEdit={() => {}}
+                    onDelete={() => {}}
+                    isOwner={isOwner}
                   />
                 </div>
               )}
@@ -400,4 +591,169 @@ export default function MapPage() {
       </div>
     </div>
   );
-}// force rebuild Sat Dec  5 23:06:21 IST 2026
+}
+
+// Route Detail Panel Component
+interface RouteDetailPanelProps {
+  route: CableRoute;
+  onClose: () => void;
+  cables: Cable[];
+  towers: Tower[];
+  dps: DP[];
+  onEdit: () => void;
+  onDelete: () => void;
+}
+
+function RouteDetailPanel({ route, onClose, cables, towers, dps }: RouteDetailPanelProps) {
+  const sourceTower = route.source_type === "tower"
+    ? towers.find(t => t.id === route.source_id)
+    : null;
+  const sourceDp = route.source_type === "dp"
+    ? dps.find(d => d.id === route.source_id)
+    : null;
+  const targetDp = dps.find(d => d.id === route.target_id);
+  const cable = cables.find(c => c.id === route.cable_id);
+
+  return (
+    <div className="flex-1 flex flex-col min-w-0 animate-slide-in-right">
+      {/* Header */}
+      <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className={`px-2 py-1 rounded text-xs font-semibold shrink-0 ${
+            route.franchise === "GTPL"
+              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+              : "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+          }`}>
+            {route.franchise}
+          </span>
+          <h3 className="text-lg font-semibold text-white truncate">Cable Route</h3>
+        </div>
+        <button onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <DetailItem label="Cable" value={cable?.name || "Unknown"} />
+          <DetailItem label="Length" value={`${route.length_meters} m`} />
+          <DetailItem label="From" value={route.source_type === "tower" ? `Tower: ${sourceTower?.name || route.source_id}` : `DP: ${sourceDp?.dp_number || route.source_id}`} />
+          <DetailItem label="To" value={targetDp ? `DP: ${targetDp.dp_number}` : route.target_id} />
+        </div>
+
+        <div className="border-t border-slate-800 pt-4">
+          <p className="text-xs font-medium text-slate-400 mb-2">Route Coordinates</p>
+          <div className="bg-slate-800/50 rounded-lg p-3 max-h-40 overflow-y-auto font-mono text-xs text-slate-300">
+            {route.route_geometry.coordinates.map(([lng, lat], i) => (
+              <div key={i} className="flex gap-2">
+                <span className="text-slate-500">{i + 1}.</span>
+                <span>[{lat.toFixed(6)}, {lng.toFixed(6)}]</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="border-t border-slate-800 pt-4">
+          <p className="text-xs text-slate-500">
+            Created: {new Date(route.created_at).toLocaleString()}
+          </p>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="flex gap-3 p-4 border-t border-slate-800 bg-slate-900/50 flex-shrink-0">
+        <button onClick={onClose} className="flex-1 rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white">
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Tower Detail Panel Component
+interface TowerDetailPanelProps {
+  tower: Tower;
+  onClose: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  isOwner: boolean;
+}
+
+function TowerDetailPanel({ tower, onClose, onEdit, onDelete, isOwner }: TowerDetailPanelProps) {
+  return (
+    <div className="flex-1 flex flex-col min-w-0 animate-slide-in-right">
+      {/* Header */}
+      <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className={`px-2 py-1 rounded text-xs font-semibold shrink-0 ${
+            tower.franchise === "GTPL"
+              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+              : "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+          }`}>
+            {tower.franchise}
+          </span>
+          <h3 className="text-lg font-semibold text-white truncate">{tower.name}</h3>
+        </div>
+        <button onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <DetailItem label="Latitude" value={tower.latitude.toFixed(6)} />
+          <DetailItem label="Longitude" value={tower.longitude.toFixed(6)} />
+        </div>
+
+        {tower.description && (
+          <div className="border-t border-slate-800 pt-4">
+            <p className="text-xs font-medium text-slate-400 mb-2">Description</p>
+            <p className="text-sm text-slate-300">{tower.description}</p>
+          </div>
+        )}
+
+        <div className="border-t border-slate-800 pt-4">
+          <p className="text-xs text-slate-500">
+            Created: {new Date(tower.created_at).toLocaleString()}
+          </p>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="flex gap-3 p-4 border-t border-slate-800 bg-slate-900/50 flex-shrink-0">
+        {isOwner && (
+          <button onClick={onEdit} className="flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-500">
+            Edit Tower
+          </button>
+        )}
+        {isOwner && (
+          <button onClick={onDelete} className="flex-1 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-red-500">
+            Delete Tower
+          </button>
+        )}
+        {!isOwner && (
+          <button onClick={onClose} className="w-full rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white">
+            Close
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DetailItem({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700 min-w-0">
+      <p className="text-xs text-slate-500 uppercase tracking-wide">{label}</p>
+      <p className="text-sm font-medium text-white truncate">{value}</p>
+    </div>
+  );
+}
