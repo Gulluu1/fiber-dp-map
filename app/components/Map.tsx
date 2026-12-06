@@ -220,6 +220,7 @@ export function Map({
   const clickHandlerRef = useRef<(e: L.LeafletMouseEvent) => void>(() => {});
   const addingMarkerRef = useRef(addingMarker);
   const settingTowerRef = useRef(settingTower);
+  const roleRef = useRef(role);
   const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
   const [hoveredRouteId, setHoveredRouteId] = useState<string | null>(null);
 
@@ -230,6 +231,10 @@ export function Map({
   useEffect(() => {
     settingTowerRef.current = settingTower;
   }, [settingTower]);
+
+  useEffect(() => {
+    roleRef.current = role;
+  }, [role]);
 
   // Initialize map
   useEffect(() => {
@@ -250,7 +255,7 @@ export function Map({
     mapRef.current = map;
 
     clickHandlerRef.current = (e: L.LeafletMouseEvent) => {
-      if (settingTowerRef.current && role === "owner") {
+      if (settingTowerRef.current && roleRef.current === "owner") {
         onClick(e.latlng.lat, e.latlng.lng);
       } else if (addingMarkerRef.current) {
         onClick(e.latlng.lat, e.latlng.lng);
