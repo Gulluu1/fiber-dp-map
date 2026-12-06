@@ -412,36 +412,6 @@ export default function MapPage() {
 
   return (
     <div className="h-screen flex bg-slate-950">
-      {/* Header with controls */}
-      <div className="fixed top-0 left-0 right-0 z-30 bg-slate-950/95 backdrop-blur-sm border-b border-slate-800">
-        <div className="mx-auto max-w-full px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between">
-            <div className="flex items-center gap-4">
-              <h1 className="text-xl font-bold text-white">Distribution Points Map</h1>
-              <span className="hidden sm:block text-slate-500">|</span>
-              <p className="text-sm text-slate-400">
-                {dps.length} DP{ dps.length !== 1 ? "s" : "" }
-                {towers.length > 0 && ` | ${towers.length} Tower${towers.length !== 1 ? "s" : ""}`}
-                {cableRoutes.length > 0 && ` | ${cableRoutes.length} Route${cableRoutes.length !== 1 ? "s" : ""}`}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2 text-sm text-slate-400">
-                <span className="flex items-center gap-1">
-                  <span className="w-3 h-3 rounded-full bg-emerald-500" />
-                  GTPL
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-3 h-3 rounded-full bg-amber-500" />
-                  RADINET
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Add DP Button - Fixed circular + button, always visible for Owner at top-right */}
       {isOwner && (
         <div className="fixed top-20 right-6 z-[9999] flex flex-col items-end gap-2" style={{ position: 'fixed', top: '80px', right: '24px', zIndex: 9999 }}>
@@ -460,7 +430,7 @@ export default function MapPage() {
             </svg>
           </button>
 
-          {/* Set Tower Button */}
+          {/* Set Tower Button - Visible for Owner in toolbar */}
           <button
             onClick={startSetTower}
             disabled={addingMarker || settingTower}
