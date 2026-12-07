@@ -60,6 +60,7 @@ interface MapProps {
   // Measure tool props
   measuring?: boolean;
   measurePoints?: [number, number][];
+  measurePointLabels?: Array<{ name: string; type: "tower" | "dp" | "road" }>;
   measureSegments?: number[];
   totalMeasureLength?: number;
   onFinishMeasure?: () => void;
@@ -306,6 +307,7 @@ export function Map({
   onRemoveRoutePoint,
   measuring,
   measurePoints,
+  measurePointLabels,
   measureSegments,
   totalMeasureLength,
   onFinishMeasure,
@@ -787,11 +789,12 @@ export function Map({
         lineJoin: "round",
       }).addTo(mapRef.current);
 
-      // Add point markers with numbers
+      // Add point markers with numbers and labels
       measurePoints.forEach(([lng, lat], index) => {
         const isFirst = index === 0;
         const isLast = index === measurePoints.length - 1;
         const pointNumber = index + 1;
+        const pointLabel = measurePointLabels?.[index];
 
         const marker = L.marker([lat, lng], {
           icon: L.divIcon({
@@ -832,6 +835,45 @@ export function Map({
         }).addTo(mapRef.current!);
 
         measurePointMarkersRef.current.push(marker);
+
+        // Add label next to the point marker
+        if (pointLabel) {
+          const typeColors = { tower: "#10b981", dp: "#f59e0b", road: "#a855f7" };
+          const typeIcons = { tower: "🗼", dp: "📍", road: "🛣️" };
+          const labelColor = typeColors[pointLabel.type] || "#a855f7";
+          const typeIcon = typeIcons[pointLabel.type] || "🛣️";
+
+          const labelMarker = L.marker([lat, lng], {
+            icon: L.divIcon({
+              className: "measure-point-label",
+              html: `
+                <div style="
+                  background: rgba(15, 23, 42, 0.95);
+                  color: white;
+                  padding: 4px 8px;
+                  border-radius: 4px;
+                  font-size: 11px;
+                  font-weight: 500;
+                  font-family: monospace;
+                  box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+                  pointer-events: none;
+                  white-space: nowrap;
+                  transform: translateX(-50%) translateY(-100%);
+                  border: 2px solid ${labelColor};
+                  margin-top: -35px;
+                ">
+                  <span style="color: ${labelColor}; margin-right: 4px;">${typeIcon}</span>
+                  ${pointNumber} - ${pointLabel.name} (${pointLabel.type.toUpperCase()})
+                </div>
+              `,
+              iconSize: [1, 1],
+              iconAnchor: [0, 0],
+            }),
+            interactive: false,
+          }).addTo(mapRef.current!);
+
+          measurePointMarkersRef.current.push(labelMarker);
+        }
       });
 
       // Add segment length labels

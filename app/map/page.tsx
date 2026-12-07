@@ -125,6 +125,7 @@ export default function MapPage() {
   // Measure tool state
   const [measuring, setMeasuring] = useState(false);
   const [measurePoints, setMeasurePoints] = useState<[number, number][]>([]);
+  const [measurePointLabels, setMeasurePointLabels] = useState<Array<{ name: string; type: "tower" | "dp" | "road" }>>([]);
   const [measureSegments, setMeasureSegments] = useState<number[]>([]);
   const [totalMeasureLength, setTotalMeasureLength] = useState(0);
   const [showMeasureSaveForm, setShowMeasureSaveForm] = useState(false);
@@ -484,6 +485,7 @@ export default function MapPage() {
   const cancelMeasure = () => {
     setMeasuring(false);
     setMeasurePoints([]);
+    setMeasurePointLabels([]);
     setMeasureSegments([]);
     setTotalMeasureLength(0);
     setShowMeasureSaveForm(false);
@@ -491,10 +493,65 @@ export default function MapPage() {
     setError("");
   };
 
+  const undoMeasure = () => {
+    if (measurePoints.length === 0) return;
+    setMeasurePoints(prev => prev.slice(0, -1));
+    setMeasurePointLabels(prev => prev.slice(0, -1));
+    if (measurePoints.length >= 2) {
+      const newPoints = measurePoints.slice(0, -1);
+      const segments = calculateSegmentLengths(newPoints);
+      setMeasureSegments(segments);
+      setTotalMeasureLength(calculateTotalLength(segments));
+    } else {
+      setMeasureSegments([]);
+      setTotalMeasureLength(0);
+    }
+  };
+
+  const clearAllMeasure = () => {
+    setMeasurePoints([]);
+    setMeasurePointLabels([]);
+    setMeasureSegments([]);
+    setTotalMeasureLength(0);
+    setShowMeasureSaveForm(false);
+    setMeasureFormData(null);
+  };
+
+  // Find nearest tower or DP to a coordinate (within ~50m threshold)
+  const findNearestFeature = (lat: number, lng: number): { name: string; type: "tower" | "dp"; id: string } | null => {
+    const thresholdMeters = 50; // 50 meter threshold to snap to tower/DP
+    let nearest: { name: string; type: "tower" | "dp"; id: string; distance: number } | null = null;
+
+    // Check towers
+    for (const tower of towers) {
+      const dist = haversineDistance(lat, lng, tower.latitude, tower.longitude);
+      if (dist <= thresholdMeters && (!nearest || dist < nearest.distance)) {
+        nearest = { name: tower.name, type: "tower", id: tower.id, distance: dist };
+      }
+    }
+
+    // Check DPs
+    for (const dp of dps) {
+      const dist = haversineDistance(lat, lng, dp.latitude, dp.longitude);
+      if (dist <= thresholdMeters && (!nearest || dist < nearest.distance)) {
+        nearest = { name: dp.dp_number, type: "dp", id: dp.id, distance: dist };
+      }
+    }
+
+    return nearest ? { name: nearest.name, type: nearest.type, id: nearest.id } : null;
+  };
+
   const handleMeasureMapClick = (lat: number, lng: number) => {
     if (!measuring || !isOwner) return;
 
     const newPoint: [number, number] = [lng, lat];
+
+    // Detect if clicked near a tower or DP
+    const nearest = findNearestFeature(lat, lng);
+    const label = nearest
+      ? { name: nearest.name, type: nearest.type as "tower" | "dp" }
+      : { name: "Road Point", type: "road" as const };
+
     setMeasurePoints(prev => {
       const newPoints = [...prev, newPoint];
       // Calculate segments
@@ -505,6 +562,8 @@ export default function MapPage() {
       }
       return newPoints;
     });
+
+    setMeasurePointLabels(prev => [...prev, label]);
   };
 
   const finishMeasure = () => {
@@ -1016,6 +1075,7 @@ export default function MapPage() {
             onRemoveRoutePoint={handleRemoveRoutePoint}
             measuring={measuring}
             measurePoints={measurePoints}
+            measurePointLabels={measurePointLabels}
             measureSegments={measureSegments}
             totalMeasureLength={totalMeasureLength}
             onFinishMeasure={finishMeasure}
@@ -1042,22 +1102,26 @@ export default function MapPage() {
 
           {/* Measure tool indicator - Top center guide */}
           {measuring && isOwner && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-3 rounded-lg bg-slate-900/95 border border-violet-500/50 shadow-xl flex flex-col items-center gap-2 min-w-[280px]">
-              {/* Step-by-step guide */}
-              <div className="flex items-center gap-2 text-white">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-full bg-violet-500 text-white text-xs font-bold flex items-center justify-center">
-                    {measurePoints.length === 0 ? '1' : measurePoints.length + 1}
-                  </span>
-                  <span className="font-medium text-sm">
-                    {measurePoints.length === 0
-                      ? 'Measure Mode: Click on map to add Point 1'
-                      : `Add Point ${measurePoints.length + 1}`}
-                  </span>
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-3 rounded-lg bg-slate-900/95 border border-violet-500/50 shadow-xl flex flex-col items-center gap-2 min-w-[320px]">
+              {/* Dynamic step-by-step guide */}
+              <div className="flex items-center gap-2 text-white w-full">
+                <div className="flex-1 text-center">
+                  {measurePoints.length === 0 && (
+                    <span className="font-medium text-sm">🟢 Point 1: Tower chuno (click on a Tower)</span>
+                  )}
+                  {measurePoints.length === 1 && (
+                    <span className="font-medium text-sm">🟣 Point 2: Road point jodo (click on map for intermediate points)</span>
+                  )}
+                  {measurePoints.length >= 2 && (
+                    <span className="font-medium text-sm">🔴 Last Point: DP chuno (click on a DP to finish)</span>
+                  )}
+                </div>
+                <span className="w-6 h-6 rounded-full bg-violet-500 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                  {measurePoints.length === 0 ? '1' : measurePoints.length + 1}
                 </span>
               </div>
               {/* Stats row */}
-              <div className="flex items-center gap-4 text-xs">
+              <div className="flex items-center gap-3 text-xs flex-wrap justify-center">
                 {measurePoints.length > 0 && (
                   <>
                     <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
@@ -1072,8 +1136,34 @@ export default function MapPage() {
                   </>
                 )}
               </div>
-              {/* Action buttons */}
-              <div className="flex items-center gap-2 mt-1">
+              {/* Action buttons - Undo, Clear All, Save, Cancel */}
+              <div className="flex items-center gap-2 mt-1 flex-wrap justify-center">
+                {measurePoints.length > 0 && (
+                  <button
+                    onClick={undoMeasure}
+                    className="px-3 py-1.5 bg-amber-600 text-white text-sm font-semibold rounded-lg hover:bg-amber-500 transition-colors flex items-center gap-1.5"
+                    title="Undo last point"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <path d="M3 7v6h6" />
+                      <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                    </svg>
+                    Undo
+                  </button>
+                )}
+                {measurePoints.length > 0 && (
+                  <button
+                    onClick={clearAllMeasure}
+                    className="px-3 py-1.5 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-500 transition-colors flex items-center gap-1.5"
+                    title="Clear all points"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    </svg>
+                    Clear All
+                  </button>
+                )}
                 {measurePoints.length >= 2 && (
                   <button
                     onClick={finishMeasure}
@@ -1121,7 +1211,44 @@ export default function MapPage() {
                   <span className="font-mono text-lg text-violet-400">{totalMeasureLength.toLocaleString()} m</span>
                 </div>
               </div>
+              {/* Point list with labels */}
+              {measurePoints.length > 0 && (
+                <div className="border-t border-slate-700 pt-2 mt-2 max-h-40 overflow-y-auto">
+                  <p className="text-xs font-medium text-slate-400 mb-1">Points:</p>
+                  {measurePointLabels.map((label, index) => (
+                    <div key={index} className="flex items-center gap-2 text-xs text-slate-300 py-0.5">
+                      <span className="w-5 h-5 rounded-full bg-violet-500 text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">
+                        {index + 1}
+                      </span>
+                      <span className="truncate">
+                        {label.type === 'tower' && '🗼 '}
+                        {label.type === 'dp' && '📍 '}
+                        {label.type === 'road' && '🛣️ '}
+                        {label.name} ({label.type.toUpperCase()})
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="flex gap-2 mt-3">
+                {measurePoints.length > 0 && (
+                  <button
+                    onClick={undoMeasure}
+                    className="flex-1 px-3 py-2 bg-amber-600 text-white text-sm font-semibold rounded-lg hover:bg-amber-500 transition-colors"
+                    title="Undo last point"
+                  >
+                    Undo
+                  </button>
+                )}
+                {measurePoints.length > 0 && (
+                  <button
+                    onClick={clearAllMeasure}
+                    className="flex-1 px-3 py-2 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-500 transition-colors"
+                    title="Clear all points"
+                  >
+                    Clear All
+                  </button>
+                )}
                 {measurePoints.length >= 2 && (
                   <button
                     onClick={finishMeasure}
