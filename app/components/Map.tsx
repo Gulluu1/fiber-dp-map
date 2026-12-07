@@ -331,6 +331,7 @@ export function Map({
   const onMoveEndRef = useRef(onMoveEnd);
   const addingMarkerRef = useRef(addingMarker);
   const settingTowerRef = useRef(settingTower);
+  const measuringRef = useRef(measuring);
   const roleRef = useRef(role);
   const editingRouteIdRef = useRef(editingRouteId);
   const editingRouteCoordsRef = useRef<[number, number][] | null | undefined>(undefined);
@@ -345,6 +346,7 @@ export function Map({
   useEffect(() => { onMoveEndRef.current = onMoveEnd; }, [onMoveEnd]);
   useEffect(() => { addingMarkerRef.current = addingMarker; }, [addingMarker]);
   useEffect(() => { settingTowerRef.current = settingTower; }, [settingTower]);
+  useEffect(() => { measuringRef.current = measuring; }, [measuring]);
   useEffect(() => { roleRef.current = role; }, [role]);
   useEffect(() => { editingRouteIdRef.current = editingRouteId; }, [editingRouteId]);
   useEffect(() => { editingRouteCoordsRef.current = editingRouteCoords; }, [editingRouteCoords]);
@@ -396,7 +398,9 @@ export function Map({
     mapRef.current = map;
 
     clickHandlerRef.current = (e: L.LeafletMouseEvent) => {
-      if (settingTowerRef.current && roleRef.current === "owner") {
+      if (measuringRef.current && roleRef.current === "owner") {
+        onClickRef.current(e.latlng.lat, e.latlng.lng);
+      } else if (settingTowerRef.current && roleRef.current === "owner") {
         onClickRef.current(e.latlng.lat, e.latlng.lng);
       } else if (addingMarkerRef.current) {
         onClickRef.current(e.latlng.lat, e.latlng.lng);
