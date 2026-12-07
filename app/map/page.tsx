@@ -116,6 +116,20 @@ export default function MapPage() {
   const [showCableRouteForm, setShowCableRouteForm] = useState(false);
   const [cableRouteFormData, setCableRouteFormData] = useState<{ cableId: string; coreNumber: number } | null>(null);
 
+  // Cable route editing state
+  const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
+  const [editingRouteCoords, setEditingRouteCoords] = useState<[number, number][] | null>(null);
+  const [editingRoute, setEditingRoute] = useState<CableRoute | null>(null);
+  const [editRouteFormData, setEditRouteFormData] = useState<{ cableId: string; coreNumber: number } | null>(null);
+
+  // Measure tool state
+  const [measuring, setMeasuring] = useState(false);
+  const [measurePoints, setMeasurePoints] = useState<[number, number][]>([]);
+  const [measureSegments, setMeasureSegments] = useState<number[]>([]);
+  const [totalMeasureLength, setTotalMeasureLength] = useState(0);
+  const [showMeasureSaveForm, setShowMeasureSaveForm] = useState(false);
+  const [measureFormData, setMeasureFormData] = useState<{ sourceType: "tower" | "dp"; sourceId: string; targetType: "tower" | "dp"; targetId: string; cableId: string; coreNumber: number } | null>(null);
+
   // Map state
   const [mapCenter, setMapCenter] = useState<[number, number]>([20.5937, 78.9629]); // India center
   const [mapZoom, setMapZoom] = useState(5);
@@ -131,6 +145,31 @@ export default function MapPage() {
       return max;
     }, 0);
     return `BALAJITELECOM${String(maxNum + 1).padStart(3, "0")}`;
+  };
+
+  // Haversine distance calculation
+  const haversineDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+    const R = 6371000; // Earth radius in meters
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+
+  const calculateSegmentLengths = (points: [number, number][]): number[] => {
+    const segments: number[] = [];
+    for (let i = 1; i < points.length; i++) {
+      const [lon1, lat1] = points[i - 1];
+      const [lon2, lat2] = points[i];
+      segments.push(haversineDistance(lat1, lon1, lat2, lon2));
+    }
+    return segments;
+  };
+
+  const calculateTotalLength = (segments: number[]): number => {
+    return Math.round(segments.reduce((sum, len) => sum + len, 0));
   };
 
   const fetchData = useCallback(async () => {
@@ -181,7 +220,9 @@ export default function MapPage() {
 
   const handleMapClick = (lat: number, lng: number) => {
     if (!isOwner) return;
-    if (drawingCableRoute && !showCableRouteForm) {
+    if (measuring) {
+      handleMeasureMapClick(lat, lng);
+    } else if (drawingCableRoute && !showCableRouteForm) {
       handleCableRouteMapClick(lat, lng);
     } else if (settingTower) {
       setSettingTower(false);
@@ -413,6 +454,153 @@ export default function MapPage() {
     setError("");
   };
 
+  // Measure tool handlers
+  const startMeasure = () => {
+    setMeasuring(true);
+    setAddingMarker(false);
+    setSettingTower(false);
+    setDrawingCableRoute(false);
+    setShowForm(false);
+    setShowTowerForm(false);
+    setShowCableRouteForm(false);
+    setCableRouteSource(null);
+    setCableRoutePoints([]);
+    setCableRouteTargetDpId(null);
+    setCableRouteFormData(null);
+    setMeasurePoints([]);
+    setMeasureSegments([]);
+    setTotalMeasureLength(0);
+    setShowMeasureSaveForm(false);
+    setMeasureFormData(null);
+    setSelectedDp(null);
+    setSelectedRoute(null);
+    setSelectedTower(null);
+    setEditingRouteId(null);
+    setEditingRouteCoords(null);
+    setEditingRoute(null);
+    setError("");
+  };
+
+  const cancelMeasure = () => {
+    setMeasuring(false);
+    setMeasurePoints([]);
+    setMeasureSegments([]);
+    setTotalMeasureLength(0);
+    setShowMeasureSaveForm(false);
+    setMeasureFormData(null);
+    setError("");
+  };
+
+  const handleMeasureMapClick = (lat: number, lng: number) => {
+    if (!measuring || !isOwner) return;
+
+    const newPoint: [number, number] = [lng, lat];
+    setMeasurePoints(prev => {
+      const newPoints = [...prev, newPoint];
+      // Calculate segments
+      if (newPoints.length >= 2) {
+        const segments = calculateSegmentLengths(newPoints);
+        setMeasureSegments(segments);
+        setTotalMeasureLength(calculateTotalLength(segments));
+      }
+      return newPoints;
+    });
+  };
+
+  const finishMeasure = () => {
+    if (measurePoints.length < 2) {
+      setError("Need at least 2 points to measure");
+      return;
+    }
+    // Show save form
+    setShowMeasureSaveForm(true);
+    // Find nearest tower/DP for source and target
+    // For now, we'll let user select in the form
+    setError("");
+  };
+
+  const handleSaveMeasureRoute = async (data: { sourceType: "tower" | "dp"; sourceId: string; targetType: "tower" | "dp"; targetId: string; cableId: string; coreNumber: number }) => {
+    if (measurePoints.length < 2) return;
+
+    setIsSubmitting(true);
+    setError("");
+
+    const cable = cables.find(c => c.id === data.cableId);
+    if (!cable) {
+      setIsSubmitting(false);
+      setError("Cable not found");
+      return;
+    }
+
+    // Verify source and target match franchise
+    if (data.sourceType === "tower") {
+      const tower = towers.find(t => t.id === data.sourceId);
+      if (!tower || tower.franchise !== cable.franchise) {
+        setIsSubmitting(false);
+        setError("Source tower franchise mismatch");
+        return;
+      }
+    } else {
+      const dp = dps.find(d => d.id === data.sourceId);
+      if (!dp || dp.franchise !== cable.franchise) {
+        setIsSubmitting(false);
+        setError("Source DP franchise mismatch");
+        return;
+      }
+    }
+
+    if (data.targetType === "tower") {
+      const tower = towers.find(t => t.id === data.targetId);
+      if (!tower || tower.franchise !== cable.franchise) {
+        setIsSubmitting(false);
+        setError("Target tower franchise mismatch");
+        return;
+      }
+    } else {
+      const dp = dps.find(d => d.id === data.targetId);
+      if (!dp || dp.franchise !== cable.franchise) {
+        setIsSubmitting(false);
+        setError("Target DP franchise mismatch");
+        return;
+      }
+    }
+
+    const res = await fetch("/api/cable-routes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      body: JSON.stringify({
+        franchise: cable.franchise,
+        cable_id: data.cableId,
+        source_type: data.sourceType,
+        source_id: data.sourceId,
+        target_type: data.targetType,
+        target_id: data.targetId,
+        coordinates: measurePoints,
+      }),
+    });
+
+    const result = await res.json();
+    if (!res.ok) {
+      setIsSubmitting(false);
+      setError(result.error || "Failed to create cable route from measurement");
+      return;
+    }
+
+    setCableRoutes(prev => [...prev, {
+      ...result.route,
+      cableName: cable.name,
+    }]);
+
+    cancelMeasure();
+    setIsSubmitting(false);
+  };
+
+  const cancelMeasureForm = () => {
+    setShowMeasureSaveForm(false);
+    setMeasureFormData(null);
+    setError("");
+  };
+
   const handleSaveCableRoute = async (data: { cableId: string; coreNumber: number }) => {
     if (!cableRouteSource || !cableRouteTargetDpId || cableRoutePoints.length < 2) return;
 
@@ -495,6 +683,99 @@ export default function MapPage() {
       // Intermediate clicks - add points to route
       setCableRoutePoints(prev => [...prev, [lng, lat]]);
     }
+  };
+
+  // Route editing handlers
+  const startEditRoute = (route: CableRoute) => {
+    if (!isOwner) return;
+    setEditingRouteId(route.id);
+    setEditingRouteCoords(route.route_geometry.coordinates);
+    setEditingRoute(route);
+    setEditRouteFormData({ cableId: route.cable_id, coreNumber: 1 }); // Core number not stored in route, default to 1
+    setSelectedRoute(null);
+    setError("");
+  };
+
+  const cancelEditRoute = () => {
+    setEditingRouteId(null);
+    setEditingRouteCoords(null);
+    setEditingRoute(null);
+    setEditRouteFormData(null);
+    setError("");
+  };
+
+  const handleRoutePointsChange = async (routeId: string, coordinates: [number, number][]) => {
+    setEditingRouteCoords(coordinates);
+  };
+
+  const handleAddRoutePoint = async (routeId: string, index: number, latLng: [number, number]) => {
+    if (!editingRouteCoords) return;
+    const updatedCoords = [...editingRouteCoords];
+    updatedCoords.splice(index, 0, latLng);
+    setEditingRouteCoords(updatedCoords);
+  };
+
+  const handleRemoveRoutePoint = async (routeId: string, index: number) => {
+    if (!editingRouteCoords || editingRouteCoords.length <= 2) return;
+    const updatedCoords = editingRouteCoords.filter((_, i) => i !== index);
+    setEditingRouteCoords(updatedCoords);
+  };
+
+  const saveEditRoute = async () => {
+    if (!editingRouteId || !editingRouteCoords || editingRouteCoords.length < 2) return;
+    if (!editRouteFormData?.cableId) return;
+
+    setIsSubmitting(true);
+    setError("");
+
+    const res = await fetch(`/api/cable-routes/${editingRouteId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      body: JSON.stringify({ coordinates: editingRouteCoords, cable_id: editRouteFormData.cableId }),
+    });
+
+    const result = await res.json();
+    if (!res.ok) {
+      setIsSubmitting(false);
+      setError(result.error || "Failed to update cable route");
+      return;
+    }
+
+    // Update local state
+    setCableRoutes(prev =>
+      prev.map(route =>
+        route.id === editingRouteId
+          ? { ...route, route_geometry: result.route.route_geometry, length_meters: result.route.length_meters, cable_id: result.route.cable_id }
+          : route
+      )
+    );
+
+    cancelEditRoute();
+    setIsSubmitting(false);
+  };
+
+  const handleDeleteRoute = async (routeId: string) => {
+    if (!isOwner) return;
+    if (!confirm("Are you sure you want to delete this cable route?")) return;
+
+    setIsDeleting(routeId);
+    setError("");
+
+    const res = await fetch(`/api/cable-routes?id=${routeId}`, {
+      method: "DELETE",
+      headers: { "x-user-role": role || "" },
+    });
+
+    if (!res.ok) {
+      const result = await res.json();
+      setIsDeleting(null);
+      setError(result.error || "Failed to delete cable route");
+      return;
+    }
+
+    setCableRoutes(prev => prev.filter(route => route.id !== routeId));
+    setSelectedRoute(null);
+    setIsDeleting(null);
   };
 
   const selectDp = (dp: DP) => {
@@ -672,7 +953,7 @@ export default function MapPage() {
           {/* Draw Cable Route Button - Visible for Owner in toolbar */}
           <button
             onClick={startDrawCableRoute}
-            disabled={addingMarker || settingTower || drawingCableRoute}
+            disabled={addingMarker || settingTower || drawingCableRoute || measuring}
             className="w-14 h-14 rounded-full bg-emerald-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-emerald-600/50 transition-all hover:bg-emerald-500 hover:shadow-2xl hover:shadow-emerald-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
             aria-label={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
@@ -682,6 +963,26 @@ export default function MapPage() {
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
               <path d="M6.5 2H20v20"/>
               <path d="M3 4h13M3 8h13M3 12h13M3 16h13"/>
+            </svg>
+          </button>
+
+          {/* Measure Button - Visible for Owner in toolbar */}
+          <button
+            onClick={startMeasure}
+            disabled={addingMarker || settingTower || drawingCableRoute || measuring}
+            className="w-14 h-14 rounded-full bg-violet-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-violet-600/50 transition-all hover:bg-violet-500 hover:shadow-2xl hover:shadow-violet-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-violet-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            title={measuring ? "Cancel measuring" : "Measure Distance"}
+            aria-label={measuring ? "Cancel measuring" : "Measure Distance"}
+            aria-pressed={measuring}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="flex-shrink-0">
+              <path d="M3 3h18v18H3z" />
+              <path d="M12 3v18" />
+              <path d="M3 12h18" />
+              <path d="M16 3l-4 4-4-4" />
+              <path d="M8 21l4-4 4 4" />
+              <path d="M3 8l4-4 4 4" />
+              <path d="M21 16l-4 4-4-4" />
             </svg>
           </button>
         </div>
@@ -708,6 +1009,17 @@ export default function MapPage() {
             drawingCableRoute={drawingCableRoute}
             cableRouteSource={cableRouteSource}
             cableRoutePoints={cableRoutePoints}
+            editingRouteId={editingRouteId}
+            editingRouteCoords={editingRouteCoords}
+            onRoutePointsChange={handleRoutePointsChange}
+            onAddRoutePoint={handleAddRoutePoint}
+            onRemoveRoutePoint={handleRemoveRoutePoint}
+            measuring={measuring}
+            measurePoints={measurePoints}
+            measureSegments={measureSegments}
+            totalMeasureLength={totalMeasureLength}
+            onFinishMeasure={finishMeasure}
+            onCancelMeasure={cancelMeasure}
           />
 
           {/* Adding marker indicator */}
@@ -725,6 +1037,64 @@ export default function MapPage() {
                 : !showCableRouteForm
                   ? "Click on map for route points, then click on a DP to finish"
                   : "Fill cable details in side panel"}
+            </div>
+          )}
+
+          {/* Measure tool indicator */}
+          {measuring && isOwner && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-violet-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse flex items-center gap-3">
+              <span>Click on map to add points</span>
+              {measurePoints.length > 0 && (
+                <>
+                  <span className="text-xs bg-white/20 px-2 py-0.5 rounded">Points: {measurePoints.length}</span>
+                  <span className="text-xs bg-white/20 px-2 py-0.5 rounded">Total: {totalMeasureLength} m</span>
+                </>
+              )}
+              {measurePoints.length >= 2 && (
+                <button
+                  onClick={finishMeasure}
+                  className="ml-2 px-3 py-1 bg-white text-violet-600 text-xs font-semibold rounded hover:bg-slate-100 transition-colors"
+                >
+                  Done
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Measure tool total length box (side panel) */}
+          {measuring && isOwner && measurePoints.length > 0 && (
+            <div className="absolute bottom-4 right-4 z-40 bg-slate-900 border border-slate-700 rounded-lg p-3 shadow-xl min-w-[200px]" style={{ right: showForm || showTowerForm || selectedDp || selectedRoute || selectedTower ? '400px' : '24px' }}>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm font-semibold text-white">Measure Distance</p>
+                <button onClick={cancelMeasure} className="p-1 text-slate-400 hover:text-white" aria-label="Close measure">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between text-slate-300">
+                  <span>Points</span>
+                  <span className="font-mono text-white">{measurePoints.length}</span>
+                </div>
+                <div className="flex justify-between text-slate-300">
+                  <span>Segments</span>
+                  <span className="font-mono text-white">{measureSegments.length}</span>
+                </div>
+                <div className="border-t border-slate-700 pt-2 flex justify-between">
+                  <span className="font-medium text-slate-200">Total Length</span>
+                  <span className="font-mono text-lg text-violet-400">{totalMeasureLength.toLocaleString()} m</span>
+                </div>
+              </div>
+              {measurePoints.length >= 2 && (
+                <button
+                  onClick={finishMeasure}
+                  className="w-full mt-3 px-3 py-2 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors"
+                >
+                  Save as Cable Route
+                </button>
+              )}
             </div>
           )}
 
@@ -802,6 +1172,41 @@ export default function MapPage() {
                 </div>
               )}
 
+              {/* Measure Save Form */}
+              {showMeasureSaveForm && (
+                <div className="flex-1 overflow-y-auto">
+                  <MeasureSaveForm
+                    measurePoints={measurePoints}
+                    totalLength={totalMeasureLength}
+                    cables={cables}
+                    towers={towers}
+                    dps={dps}
+                    onSubmit={handleSaveMeasureRoute}
+                    onCancel={cancelMeasureForm}
+                    isLoading={isSubmitting}
+                  />
+                </div>
+              )}
+
+              {/* Edit Cable Route Panel */}
+              {editingRouteId && editingRoute && (
+                <div className="flex-1 overflow-y-auto">
+                  <EditCableRoutePanel
+                    route={editingRoute}
+                    cables={cables}
+                    towers={towers}
+                    dps={dps}
+                    onSubmit={saveEditRoute}
+                    onCancel={cancelEditRoute}
+                    isLoading={isSubmitting}
+                    initialData={editRouteFormData}
+                    coordinates={editingRouteCoords}
+                    onCoordinatesChange={setEditingRouteCoords}
+                    sourceFranchise={editingRoute.franchise as "GTPL" | "RADINET"}
+                  />
+                </div>
+              )}
+
               {/* DP Detail Panel */}
               {selectedDp && !showForm && !selectedRoute && !selectedTower && (
                 <div className="flex-1 overflow-y-auto">
@@ -828,8 +1233,13 @@ export default function MapPage() {
                     cables={cables}
                     towers={towers}
                     dps={dps}
-                    onEdit={() => {}}
-                    onDelete={() => {}}
+                    onEdit={() => {
+                      if (selectedRoute) startEditRoute(selectedRoute);
+                    }}
+                    onDelete={() => {
+                      if (selectedRoute) handleDeleteRoute(selectedRoute.id);
+                    }}
+                    isOwner={isOwner}
                   />
                 </div>
               )}
@@ -874,9 +1284,10 @@ interface RouteDetailPanelProps {
   dps: DP[];
   onEdit: () => void;
   onDelete: () => void;
+  isOwner: boolean;
 }
 
-function RouteDetailPanel({ route, onClose, cables, towers, dps }: RouteDetailPanelProps) {
+function RouteDetailPanel({ route, onClose, cables, towers, dps, onEdit, onDelete, isOwner }: RouteDetailPanelProps) {
   const sourceTower = route.source_type === "tower"
     ? towers.find(t => t.id === route.source_id)
     : null;
@@ -938,10 +1349,193 @@ function RouteDetailPanel({ route, onClose, cables, towers, dps }: RouteDetailPa
 
       {/* Actions */}
       <div className="flex gap-3 p-4 border-t border-slate-800 bg-slate-900/50 flex-shrink-0">
-        <button onClick={onClose} className="flex-1 rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white">
-          Close
+        {isOwner && (
+          <>
+            <button onClick={onEdit} className="flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-500">
+              Edit Route
+            </button>
+            <button onClick={onDelete} className="flex-1 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-red-500">
+              Delete Route
+            </button>
+          </>
+        )}
+        {!isOwner && (
+          <button onClick={onClose} className="w-full rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white">
+            Close
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Edit Cable Route Panel Component
+interface EditCableRoutePanelProps {
+  route: CableRoute;
+  cables: Cable[];
+  towers: Tower[];
+  dps: DP[];
+  onSubmit: () => void;
+  onCancel: () => void;
+  isLoading: boolean;
+  initialData?: { cableId: string; coreNumber: number } | null;
+  coordinates: [number, number][] | null;
+  onCoordinatesChange: (coordinates: [number, number][]) => void;
+  sourceFranchise: "GTPL" | "RADINET";
+}
+
+function EditCableRoutePanel({ route, cables, towers, dps, onSubmit, onCancel, isLoading, initialData, coordinates, onCoordinatesChange, sourceFranchise }: EditCableRoutePanelProps) {
+  const [cableId, setCableId] = useState("");
+  const [coreNumber, setCoreNumber] = useState(1);
+
+  const filteredCables = cables.filter(c => c.franchise === sourceFranchise);
+
+  useEffect(() => {
+    if (initialData) {
+      setCableId(initialData.cableId);
+      setCoreNumber(initialData.coreNumber);
+    } else if (filteredCables.length > 0) {
+      setCableId(filteredCables[0].id);
+      setCoreNumber(1);
+    }
+  }, [initialData, filteredCables]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cableId) return;
+    onSubmit();
+  };
+
+  const sourceTower = route.source_type === "tower"
+    ? towers.find(t => t.id === route.source_id)
+    : null;
+  const sourceDp = route.source_type === "dp"
+    ? dps.find(d => d.id === route.source_id)
+    : null;
+  const targetDp = dps.find(d => d.id === route.target_id);
+  const cable = cables.find(c => c.id === route.cable_id);
+
+  return (
+    <div className="flex-1 flex flex-col animate-slide-in-right">
+      {/* Header */}
+      <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className={`px-2 py-1 rounded text-xs font-semibold shrink-0 ${
+            sourceFranchise === "GTPL"
+              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+              : "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+          }`}>
+            {sourceFranchise}
+          </span>
+          <h3 className="text-lg font-semibold text-white truncate">Edit Cable Route</h3>
+        </div>
+        <button onClick={onCancel} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
         </button>
       </div>
+
+      {/* Form */}
+      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="space-y-2">
+          <label className="block text-xs font-medium text-slate-400">Cable *</label>
+          <select
+            value={cableId}
+            onChange={(e) => setCableId(e.target.value)}
+            className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            required
+          >
+            {filteredCables.map(cable => (
+              <option key={cable.id} value={cable.id}>
+                {cable.name} ({cable.core_count} cores)
+              </option>
+            ))}
+          </select>
+          {filteredCables.length === 0 && (
+            <p className="text-xs text-red-400">No cables available for {sourceFranchise}</p>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <label className="block text-xs font-medium text-slate-400">Core Number *</label>
+          <input
+            type="number"
+            value={coreNumber}
+            onChange={(e) => setCoreNumber(Math.max(1, parseInt(e.target.value) || 1))}
+            min="1"
+            max={filteredCables.find(c => c.id === cableId)?.core_count || 999}
+            className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            required
+          />
+          <p className="text-xs text-slate-500">
+            Available cores: {filteredCables.find(c => c.id === cableId)?.core_count || "N/A"}
+          </p>
+        </div>
+
+        {/* Route Points Summary */}
+        <div className="border-t border-slate-800 pt-4">
+          <p className="text-xs font-medium text-slate-400 mb-2">Route Points ({coordinates?.length || 0} points)</p>
+          <div className="bg-slate-800/50 rounded-lg p-3 max-h-40 overflow-y-auto font-mono text-xs text-slate-300">
+            {coordinates?.map(([lng, lat], i) => (
+              <div key={i} className="flex gap-2">
+                <span className="text-slate-500">{i + 1}.</span>
+                <span>[{lat.toFixed(6)}, {lng.toFixed(6)}]</span>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500 mt-2">
+            Drag points on map to adjust route. Right-click a point (not first/last) to remove. Click on route line to add new point.
+          </p>
+        </div>
+
+        {/* Route Summary */}
+        <div className="border-t border-slate-800 pt-4">
+          <p className="text-xs font-medium text-slate-400 mb-2">Route Summary</p>
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
+              <p className="text-xs text-slate-500">From</p>
+              <p className="font-medium text-white">{route.source_type === "tower" ? `Tower: ${sourceTower?.name || route.source_id}` : `DP: ${sourceDp?.dp_number || route.source_id}`}</p>
+            </div>
+            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
+              <p className="text-xs text-slate-500">To</p>
+              <p className="font-medium text-white">{targetDp ? `DP: ${targetDp.dp_number}` : route.target_id}</p>
+            </div>
+            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
+              <p className="text-xs text-slate-500">Current Cable</p>
+              <p className="font-medium text-white">{cable?.name || "Unknown"}</p>
+            </div>
+            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
+              <p className="text-xs text-slate-500">Franchise</p>
+              <p className="font-medium text-white">
+                <span className={sourceFranchise === "GTPL" ? "text-emerald-400" : "text-amber-400"}>
+                  {sourceFranchise}
+                </span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex gap-3 pt-4 border-t border-slate-800 flex-shrink-0">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isLoading}
+            className="flex-1 rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isLoading || !cableId || filteredCables.length === 0}
+            className="flex-1 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
+          >
+            {isLoading ? "Saving..." : "Save Changes"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -1026,6 +1620,321 @@ function DetailItem({ label, value }: { label: string; value: string }) {
     <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700 min-w-0">
       <p className="text-xs text-slate-500 uppercase tracking-wide">{label}</p>
       <p className="text-sm font-medium text-white truncate">{value}</p>
+    </div>
+  );
+}
+
+// Measure Save Form Component
+interface MeasureSaveFormProps {
+  measurePoints: [number, number][];
+  totalLength: number;
+  cables: Cable[];
+  towers: Tower[];
+  dps: DP[];
+  onSubmit: (data: { sourceType: "tower" | "dp"; sourceId: string; targetType: "tower" | "dp"; targetId: string; cableId: string; coreNumber: number }) => void;
+  onCancel: () => void;
+  isLoading: boolean;
+}
+
+function MeasureSaveForm({ measurePoints, totalLength, cables, towers, dps, onSubmit, onCancel, isLoading }: MeasureSaveFormProps) {
+  const [sourceType, setSourceType] = useState<"tower" | "dp">("tower");
+  const [sourceId, setSourceId] = useState("");
+  const [targetType, setTargetType] = useState<"tower" | "dp">("dp");
+  const [targetId, setTargetId] = useState("");
+  const [cableId, setCableId] = useState("");
+  const [coreNumber, setCoreNumber] = useState(1);
+  const [franchise, setFranchise] = useState<"GTPL" | "RADINET">("GTPL");
+
+  const sourceOptions = sourceType === "tower"
+    ? towers.filter(t => t.franchise === franchise)
+    : dps.filter(d => d.franchise === franchise);
+  const targetOptions = targetType === "tower"
+    ? towers.filter(t => t.franchise === franchise)
+    : dps.filter(d => d.franchise === franchise);
+  const filteredCables = cables.filter(c => c.franchise === franchise);
+
+  // Type assertions for TypeScript
+  const typedSourceOptions = sourceType === "tower"
+    ? sourceOptions as Tower[]
+    : sourceOptions as DP[];
+  const typedTargetOptions = targetType === "tower"
+    ? targetOptions as Tower[]
+    : targetOptions as DP[];
+
+  useEffect(() => {
+    if (sourceOptions.length > 0) setSourceId(sourceOptions[0].id);
+    if (targetOptions.length > 0) setTargetId(targetOptions[0].id);
+    if (filteredCables.length > 0) {
+      setCableId(filteredCables[0].id);
+      setCoreNumber(1);
+    }
+  }, [franchise, sourceType, targetType, sourceOptions, targetOptions, filteredCables, typedSourceOptions, typedTargetOptions]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sourceId || !targetId || !cableId) return;
+    if (sourceId === targetId) {
+      alert("Source and target cannot be the same");
+      return;
+    }
+    onSubmit({ sourceType, sourceId, targetType, targetId, cableId, coreNumber });
+  };
+
+  const getSourceLabel = (id: string) => {
+    if (sourceType === "tower") {
+      const t = towers.find(t => t.id === id);
+      return t ? `Tower: ${t.name}` : id;
+    }
+    const d = dps.find(d => d.id === id);
+    return d ? `DP: ${d.dp_number}` : id;
+  };
+
+  const getTargetLabel = (id: string) => {
+    if (targetType === "tower") {
+      const t = towers.find(t => t.id === id);
+      return t ? `Tower: ${t.name}` : id;
+    }
+    const d = dps.find(d => d.id === id);
+    return d ? `DP: ${d.dp_number}` : id;
+  };
+
+  return (
+    <div className="flex-1 flex flex-col animate-slide-in-right">
+      {/* Header */}
+      <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className={`px-2 py-1 rounded text-xs font-semibold shrink-0 ${
+            franchise === "GTPL"
+              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+              : "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+          }`}>
+            {franchise}
+          </span>
+          <h3 className="text-lg font-semibold text-white truncate">Save as Cable Route</h3>
+        </div>
+        <button onClick={onCancel} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      {/* Form */}
+      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* Franchise Selection */}
+        <div className="space-y-2">
+          <label className="block text-xs font-medium text-slate-400">Franchise *</label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setFranchise("GTPL")}
+              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                franchise === "GTPL"
+                  ? "bg-emerald-600 text-white"
+                  : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white"
+              }`}
+            >
+              GTPL
+            </button>
+            <button
+              type="button"
+              onClick={() => setFranchise("RADINET")}
+              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                franchise === "RADINET"
+                  ? "bg-amber-600 text-white"
+                  : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white"
+              }`}
+            >
+              RADINET
+            </button>
+          </div>
+        </div>
+
+        {/* Source Selection */}
+        <div className="space-y-2">
+          <label className="block text-xs font-medium text-slate-400">Source *</label>
+          <div className="flex gap-2 mb-2">
+            <button
+              type="button"
+              onClick={() => setSourceType("tower")}
+              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                sourceType === "tower"
+                  ? "bg-blue-600 text-white"
+                  : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white"
+              }`}
+            >
+              Tower
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceType("dp")}
+              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                sourceType === "dp"
+                  ? "bg-blue-600 text-white"
+                  : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white"
+              }`}
+            >
+              DP
+            </button>
+          </div>
+          <select
+            value={sourceId}
+            onChange={(e) => setSourceId(e.target.value)}
+            className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            required
+          >
+            {typedSourceOptions.map(opt => (
+              <option key={opt.id} value={opt.id}>
+                {sourceType === "tower"
+                  ? `Tower: ${(opt as Tower).name}`
+                  : `DP: ${(opt as DP).dp_number}`}
+              </option>
+            ))}
+          </select>
+          {sourceOptions.length === 0 && (
+            <p className="text-xs text-red-400">No {sourceType === "tower" ? "towers" : "DPs"} available for {franchise}</p>
+          )}
+        </div>
+
+        {/* Target Selection */}
+        <div className="space-y-2">
+          <label className="block text-xs font-medium text-slate-400">Target *</label>
+          <div className="flex gap-2 mb-2">
+            <button
+              type="button"
+              onClick={() => setTargetType("tower")}
+              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                targetType === "tower"
+                  ? "bg-blue-600 text-white"
+                  : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white"
+              }`}
+            >
+              Tower
+            </button>
+            <button
+              type="button"
+              onClick={() => setTargetType("dp")}
+              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                targetType === "dp"
+                  ? "bg-blue-600 text-white"
+                  : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white"
+              }`}
+            >
+              DP
+            </button>
+          </div>
+          <select
+            value={targetId}
+            onChange={(e) => setTargetId(e.target.value)}
+            className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            required
+          >
+            {typedTargetOptions.map(opt => (
+              <option key={opt.id} value={opt.id}>
+                {targetType === "tower"
+                  ? `Tower: ${(opt as Tower).name}`
+                  : `DP: ${(opt as DP).dp_number}`}
+              </option>
+            ))}
+          </select>
+          {targetOptions.length === 0 && (
+            <p className="text-xs text-red-400">No {targetType === "tower" ? "towers" : "DPs"} available for {franchise}</p>
+          )}
+        </div>
+
+        {/* Cable Selection */}
+        <div className="space-y-2">
+          <label className="block text-xs font-medium text-slate-400">Cable *</label>
+          <select
+            value={cableId}
+            onChange={(e) => setCableId(e.target.value)}
+            className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            required
+          >
+            {filteredCables.map(cable => (
+              <option key={cable.id} value={cable.id}>
+                {cable.name} ({cable.core_count} cores)
+              </option>
+            ))}
+          </select>
+          {filteredCables.length === 0 && (
+            <p className="text-xs text-red-400">No cables available for {franchise}</p>
+          )}
+        </div>
+
+        {/* Core Number */}
+        <div className="space-y-2">
+          <label className="block text-xs font-medium text-slate-400">Core Number *</label>
+          <input
+            type="number"
+            value={coreNumber}
+            onChange={(e) => setCoreNumber(Math.max(1, parseInt(e.target.value) || 1))}
+            min="1"
+            max={filteredCables.find(c => c.id === cableId)?.core_count || 999}
+            className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            required
+          />
+          <p className="text-xs text-slate-500">
+            Available cores: {filteredCables.find(c => c.id === cableId)?.core_count || "N/A"}
+          </p>
+        </div>
+
+        {/* Measurement Summary */}
+        <div className="border-t border-slate-800 pt-4 bg-slate-800/30 rounded-lg p-3">
+          <p className="text-xs font-medium text-slate-400 mb-2">Measurement Summary</p>
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
+              <p className="text-xs text-slate-500">Points</p>
+              <p className="font-medium text-white">{measurePoints.length}</p>
+            </div>
+            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
+              <p className="text-xs text-slate-500">Segments</p>
+              <p className="font-medium text-white">{measurePoints.length - 1}</p>
+            </div>
+            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
+              <p className="text-xs text-slate-500">Total Length</p>
+              <p className="font-medium text-white text-violet-400">{totalLength.toLocaleString()} m</p>
+            </div>
+            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
+              <p className="text-xs text-slate-500">Route</p>
+              <p className="font-medium text-white truncate">{getSourceLabel(sourceId)} → {getTargetLabel(targetId)}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Route Points Preview */}
+        <div className="border-t border-slate-800 pt-4">
+          <p className="text-xs font-medium text-slate-400 mb-2">Measured Points ({measurePoints.length})</p>
+          <div className="bg-slate-800/50 rounded-lg p-3 max-h-40 overflow-y-auto font-mono text-xs text-slate-300">
+            {measurePoints.map(([lng, lat], i) => (
+              <div key={i} className="flex gap-2">
+                <span className="text-slate-500">{i + 1}.</span>
+                <span>[{lat.toFixed(6)}, {lng.toFixed(6)}]</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex gap-3 pt-4 border-t border-slate-800 flex-shrink-0">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isLoading}
+            className="flex-1 rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isLoading || !sourceId || !targetId || !cableId || filteredCables.length === 0 || sourceOptions.length === 0 || targetOptions.length === 0}
+            className="flex-1 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-violet-500 disabled:opacity-50"
+          >
+            {isLoading ? "Saving..." : "Save Cable Route"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

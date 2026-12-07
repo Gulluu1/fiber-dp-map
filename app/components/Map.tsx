@@ -51,6 +51,19 @@ interface MapProps {
   drawingCableRoute?: boolean;
   cableRouteSource?: { type: "tower" | "dp"; id: string; position: [number, number]; franchise: "GTPL" | "RADINET" } | null;
   cableRoutePoints?: [number, number][];
+  // Cable route editing props
+  editingRouteId?: string | null;
+  editingRouteCoords?: [number, number][] | null;
+  onRoutePointsChange?: (routeId: string, coordinates: [number, number][]) => void;
+  onAddRoutePoint?: (routeId: string, index: number, latLng: [number, number]) => void;
+  onRemoveRoutePoint?: (routeId: string, index: number) => void;
+  // Measure tool props
+  measuring?: boolean;
+  measurePoints?: [number, number][];
+  measureSegments?: number[];
+  totalMeasureLength?: number;
+  onFinishMeasure?: () => void;
+  onCancelMeasure?: () => void;
 }
 
 const franchiseColors = {
@@ -62,6 +75,34 @@ const franchiseColorDark = {
   GTPL: "#059669",
   RADINET: "#d97706",
 };
+
+function distanceToSegment(point: L.LatLng, p1: L.LatLngExpression, p2: L.LatLngExpression): number {
+  const x = point.lat;
+  const y = point.lng;
+  const x1 = (p1 as [number, number])[0];
+  const y1 = (p1 as [number, number])[1];
+  const x2 = (p2 as [number, number])[0];
+  const y2 = (p2 as [number, number])[1];
+
+  const A = x - x1;
+  const B = y - y1;
+  const C = x2 - x1;
+  const D = y2 - y1;
+
+  const dot = A * C + B * D;
+  const lenSq = C * C + D * D;
+  let param = -1;
+  if (lenSq !== 0) param = dot / lenSq;
+
+  let xx, yy;
+  if (param < 0) { xx = x1; yy = y1; }
+  else if (param > 1) { xx = x2; yy = y2; }
+  else { xx = x1 + param * C; yy = y1 + param * D; }
+
+  const dx = x - xx;
+  const dy = y - yy;
+  return Math.sqrt(dx * dx + dy * dy);
+}
 
 function createCustomIcon(franchise: "GTPL" | "RADINET", isSelected: boolean) {
   const color = franchiseColors[franchise];
@@ -258,6 +299,17 @@ export function Map({
   drawingCableRoute,
   cableRouteSource,
   cableRoutePoints,
+  editingRouteId,
+  editingRouteCoords,
+  onRoutePointsChange,
+  onAddRoutePoint,
+  onRemoveRoutePoint,
+  measuring,
+  measurePoints,
+  measureSegments,
+  totalMeasureLength,
+  onFinishMeasure,
+  onCancelMeasure,
 }: MapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -268,12 +320,23 @@ export function Map({
   const cablePolylinesRef = useRef<Record<string, L.Polyline>>({});
   const distanceLabelsRef = useRef<Record<string, L.Marker>>({});
   const drawingPolylineRef = useRef<L.Polyline | null>(null);
+  const routePointMarkersRef = useRef<Record<string, L.Marker[]>>({});
   const clickHandlerRef = useRef<(e: L.LeafletMouseEvent) => void>(() => {});
+  // Measure tool refs
+  const measurePolylineRef = useRef<L.Polyline | null>(null);
+  const measurePointMarkersRef = useRef<L.Marker[]>([]);
+  const measureSegmentLabelsRef = useRef<L.Marker[]>([]);
+  const measureTotalLabelRef = useRef<L.Marker | null>(null);
   const onClickRef = useRef(onClick);
   const onMoveEndRef = useRef(onMoveEnd);
   const addingMarkerRef = useRef(addingMarker);
   const settingTowerRef = useRef(settingTower);
   const roleRef = useRef(role);
+  const editingRouteIdRef = useRef(editingRouteId);
+  const editingRouteCoordsRef = useRef<[number, number][] | null | undefined>(undefined);
+  const onRoutePointsChangeRef = useRef(onRoutePointsChange);
+  const onAddRoutePointRef = useRef(onAddRoutePoint);
+  const onRemoveRoutePointRef = useRef(onRemoveRoutePoint);
   const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
   const [hoveredRouteId, setHoveredRouteId] = useState<string | null>(null);
 
@@ -283,6 +346,11 @@ export function Map({
   useEffect(() => { addingMarkerRef.current = addingMarker; }, [addingMarker]);
   useEffect(() => { settingTowerRef.current = settingTower; }, [settingTower]);
   useEffect(() => { roleRef.current = role; }, [role]);
+  useEffect(() => { editingRouteIdRef.current = editingRouteId; }, [editingRouteId]);
+  useEffect(() => { editingRouteCoordsRef.current = editingRouteCoords; }, [editingRouteCoords]);
+  useEffect(() => { onRoutePointsChangeRef.current = onRoutePointsChange; }, [onRoutePointsChange]);
+  useEffect(() => { onAddRoutePointRef.current = onAddRoutePoint; }, [onAddRoutePoint]);
+  useEffect(() => { onRemoveRoutePointRef.current = onRemoveRoutePoint; }, [onRemoveRoutePoint]);
 
   // Update drawing polyline preview
   useEffect(() => {
@@ -356,6 +424,17 @@ export function Map({
         map.removeLayer(drawingPolylineRef.current);
         drawingPolylineRef.current = null;
       }
+      if (measurePolylineRef.current) {
+        map.removeLayer(measurePolylineRef.current);
+        measurePolylineRef.current = null;
+      }
+      measurePointMarkersRef.current.forEach(m => map.removeLayer(m));
+      measureSegmentLabelsRef.current.forEach(m => map.removeLayer(m));
+      if (measureTotalLabelRef.current) {
+        map.removeLayer(measureTotalLabelRef.current);
+        measureTotalLabelRef.current = null;
+      }
+      Object.values(routePointMarkersRef.current).forEach(markers => markers.forEach(m => map.removeLayer(m)));
       Object.values(pinMarkersRef.current).forEach(m => map.removeLayer(m));
       Object.values(labelMarkersRef.current).forEach(m => map.removeLayer(m));
       Object.values(towerMarkersRef.current).forEach(m => map.removeLayer(m));
@@ -368,6 +447,9 @@ export function Map({
       towerLabelMarkersRef.current = {};
       cablePolylinesRef.current = {};
       distanceLabelsRef.current = {};
+      routePointMarkersRef.current = {};
+      measurePointMarkersRef.current = [];
+      measureSegmentLabelsRef.current = [];
       map.remove();
       mapRef.current = null;
     };
@@ -564,6 +646,268 @@ export function Map({
       }
     }
   }, [cableRoutes]);
+
+  // Route point markers for editing (draggable points)
+  useEffect(() => {
+    if (!mapRef.current || !editingRouteIdRef.current || roleRef.current !== "owner") return;
+
+    const routeId = editingRouteIdRef.current;
+    const coords = editingRouteCoordsRef.current;
+    const route = cableRoutes.find(r => r.id === routeId);
+    if (!route || !coords) return;
+
+    const color = franchiseColors[route.franchise];
+    const colorDark = franchiseColorDark[route.franchise];
+    const latLngs = coords.map(([lng, lat]) => [lat, lng] as L.LatLngExpression);
+
+    // Clear existing markers for this route
+    const existingMarkers = routePointMarkersRef.current[routeId] || [];
+    existingMarkers.forEach(m => mapRef.current?.removeLayer(m));
+    routePointMarkersRef.current[routeId] = [];
+
+    // Create draggable markers for each point
+    const newMarkers: L.Marker[] = [];
+    latLngs.forEach((latLng, index) => {
+      const isFirst = index === 0;
+      const isLast = index === latLngs.length - 1;
+
+      const marker = L.marker(latLng, {
+        draggable: true,
+        icon: L.divIcon({
+          className: "route-point-marker",
+          html: `
+            <div style="
+              width: ${isFirst || isLast ? 18 : 14}px;
+              height: ${isFirst || isLast ? 18 : 14}px;
+              border-radius: 50%;
+              background: ${color};
+              border: 3px solid white;
+              box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+              cursor: move;
+            ">
+            </div>
+          `,
+          iconSize: [isFirst || isLast ? 18 : 14, isFirst || isLast ? 18 : 14],
+          iconAnchor: [isFirst || isLast ? 9 : 7, isFirst || isLast ? 9 : 7],
+        }),
+        zIndexOffset: 1000,
+      })
+        .addTo(mapRef.current!)
+        .on("dragend", (e) => {
+          const newLatLng = e.target.getLatLng();
+          const newCoord: [number, number] = [newLatLng.lng, newLatLng.lat];
+
+          // Update all points array
+          const updatedCoords = [...coords];
+          updatedCoords[index] = newCoord;
+          onRoutePointsChangeRef.current?.(routeId, updatedCoords);
+        })
+        .on("contextmenu", (e) => {
+          e.originalEvent.preventDefault();
+          // Don't allow removing first or last point
+          if (latLngs.length > 2 && !isFirst && !isLast) {
+            if (confirm("Remove this route point?")) {
+              const updatedCoords = coords.filter((_, i) => i !== index);
+              onRoutePointsChangeRef.current?.(routeId, updatedCoords);
+            }
+          }
+        });
+
+      newMarkers.push(marker);
+    });
+
+    routePointMarkersRef.current[routeId] = newMarkers;
+
+    // Add click handlers on polyline to add new points
+    const polyline = cablePolylinesRef.current[routeId];
+    if (polyline) {
+      polyline.on("click", (e: L.LeafletMouseEvent) => {
+        if (roleRef.current !== "owner") return;
+        const latLng = e.latlng;
+        // Find the closest segment to insert the point
+        let minDist = Infinity;
+        let insertIndex = 1;
+        for (let i = 0; i < latLngs.length - 1; i++) {
+          const p1 = latLngs[i];
+          const p2 = latLngs[i + 1];
+          // Simple distance to line segment
+          const dist = distanceToSegment(latLng, p1, p2);
+          if (dist < minDist) {
+            minDist = dist;
+            insertIndex = i + 1;
+          }
+        }
+        const newCoord: [number, number] = [latLng.lng, latLng.lat];
+        onAddRoutePointRef.current?.(routeId, insertIndex, newCoord);
+      });
+    }
+
+    return () => {
+      newMarkers.forEach(m => mapRef.current?.removeLayer(m));
+      routePointMarkersRef.current[routeId] = [];
+      if (polyline) {
+        polyline.off("click");
+      }
+    };
+  }, [editingRouteId, editingRouteCoords, cableRoutes, routePointMarkersRef]);
+
+  // Measure tool rendering
+  useEffect(() => {
+    if (!mapRef.current) return;
+
+    // Clear existing measure layers
+    if (measurePolylineRef.current) {
+      mapRef.current.removeLayer(measurePolylineRef.current);
+      measurePolylineRef.current = null;
+    }
+    measurePointMarkersRef.current.forEach(m => mapRef.current?.removeLayer(m));
+    measurePointMarkersRef.current = [];
+    measureSegmentLabelsRef.current.forEach(m => mapRef.current?.removeLayer(m));
+    measureSegmentLabelsRef.current = [];
+    if (measureTotalLabelRef.current) {
+      mapRef.current.removeLayer(measureTotalLabelRef.current);
+      measureTotalLabelRef.current = null;
+    }
+
+    // Only render if measuring and has points
+    if (measuring && measurePoints && measurePoints.length > 0) {
+      const latLngs = measurePoints.map(([lng, lat]) => [lat, lng] as L.LatLngExpression);
+
+      // Draw measure polyline
+      measurePolylineRef.current = L.polyline(latLngs, {
+        color: "#a855f7", // violet
+        weight: 3,
+        opacity: 0.9,
+        dashArray: "6, 4",
+        lineCap: "round",
+        lineJoin: "round",
+      }).addTo(mapRef.current);
+
+      // Add point markers
+      measurePoints.forEach(([lng, lat], index) => {
+        const isFirst = index === 0;
+        const isLast = index === measurePoints.length - 1;
+
+        const marker = L.marker([lat, lng], {
+          icon: L.divIcon({
+            className: "measure-point-marker",
+            html: `
+              <div style="
+                width: ${isFirst || isLast ? 20 : 16}px;
+                height: ${isFirst || isLast ? 20 : 16}px;
+                border-radius: 50%;
+                background: ${isFirst ? "#22c55e" : isLast ? "#ef4444" : "#a855f7"};
+                border: 3px solid white;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+                ${isFirst ? "animation: pulse 2s infinite;" : ""}
+              ">
+              </div>
+              <style>
+                @keyframes pulse {
+                  0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+                  70% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+                  100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+                }
+              </style>
+            `,
+            iconSize: [isFirst || isLast ? 20 : 16, isFirst || isLast ? 20 : 16],
+            iconAnchor: [isFirst || isLast ? 10 : 8, isFirst || isLast ? 10 : 8],
+          }),
+          zIndexOffset: 1000,
+          interactive: false,
+        }).addTo(mapRef.current!);
+
+        measurePointMarkersRef.current.push(marker);
+      });
+
+      // Add segment length labels
+      if (measureSegments && measureSegments.length > 0) {
+        measureSegments.forEach((segmentLength, index) => {
+          if (index < latLngs.length - 1) {
+            const p1 = latLngs[index] as [number, number];
+            const p2 = latLngs[index + 1] as [number, number];
+            const midLat = (p1[0] + p2[0]) / 2;
+            const midLng = (p1[1] + p2[1]) / 2;
+
+            const label = L.marker([midLat, midLng], {
+              icon: L.divIcon({
+                className: "measure-segment-label",
+                html: `
+                  <div style="
+                    background: rgba(168, 85, 247, 0.95);
+                    color: white;
+                    padding: 2px 6px;
+                    border-radius: 3px;
+                    font-size: 10px;
+                    font-weight: 600;
+                    font-family: monospace;
+                    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+                    pointer-events: none;
+                    white-space: nowrap;
+                    transform: translateX(-50%) translateY(-100%);
+                    border: 1px solid #7c3aed;
+                  ">
+                    ${Math.round(segmentLength)} m
+                  </div>
+                `,
+                iconSize: [1, 1],
+                iconAnchor: [0, 0],
+              }),
+              interactive: false,
+            }).addTo(mapRef.current!);
+
+            measureSegmentLabelsRef.current.push(label);
+          }
+        });
+      }
+
+      // Add total length label at the last point
+      if (measurePoints.length >= 2 && totalMeasureLength !== undefined) {
+        const lastPoint = latLngs[latLngs.length - 1];
+        measureTotalLabelRef.current = L.marker(lastPoint, {
+          icon: L.divIcon({
+            className: "measure-total-label",
+            html: `
+              <div style="
+                background: linear-gradient(135deg, #a855f7, #7c3aed);
+                color: white;
+                padding: 6px 10px;
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 700;
+                font-family: monospace;
+                box-shadow: 0 4px 12px rgba(168, 85, 247, 0.5);
+                pointer-events: none;
+                white-space: nowrap;
+                transform: translateX(-50%) translateY(-120%);
+                border: 2px solid white;
+              ">
+                Total: ${totalMeasureLength.toLocaleString()} m
+              </div>
+            `,
+            iconSize: [1, 1],
+            iconAnchor: [0, 0],
+          }),
+          interactive: false,
+        }).addTo(mapRef.current!);
+      }
+    }
+
+    return () => {
+      if (measurePolylineRef.current) {
+        mapRef.current?.removeLayer(measurePolylineRef.current);
+        measurePolylineRef.current = null;
+      }
+      measurePointMarkersRef.current.forEach(m => mapRef.current?.removeLayer(m));
+      measurePointMarkersRef.current = [];
+      measureSegmentLabelsRef.current.forEach(m => mapRef.current?.removeLayer(m));
+      measureSegmentLabelsRef.current = [];
+      if (measureTotalLabelRef.current) {
+        mapRef.current?.removeLayer(measureTotalLabelRef.current);
+        measureTotalLabelRef.current = null;
+      }
+    };
+  }, [measuring, measurePoints, measureSegments, totalMeasureLength]);
 
   // Update map center/zoom if changed externally
   useEffect(() => {

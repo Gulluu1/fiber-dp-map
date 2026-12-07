@@ -9,11 +9,22 @@ function getSupabaseAdmin() {
   });
 }
 
-function checkEditorRole(request: NextRequest) {
+function checkOwnerRole(request: NextRequest) {
+  const role = request.headers.get("x-user-role");
+  if (role !== "owner") {
+    return NextResponse.json(
+      { error: "Forbidden: Only Owner can perform this action" },
+      { status: 403 }
+    );
+  }
+  return null;
+}
+
+function checkViewerRole(request: NextRequest) {
   const role = request.headers.get("x-user-role");
   if (role !== "owner" && role !== "engineer") {
     return NextResponse.json(
-      { error: "Forbidden: Only Owner or Engineer can perform this action" },
+      { error: "Forbidden: Only Owner or Engineer can view this" },
       { status: 403 }
     );
   }
@@ -41,6 +52,9 @@ function calculateRouteLength(coordinates: [number, number][]): number {
 }
 
 export async function GET(request: NextRequest) {
+  const authError = checkViewerRole(request);
+  if (authError) return authError;
+
   const supabase = getSupabaseAdmin();
   const { searchParams } = new URL(request.url);
   const franchise = searchParams.get("franchise");
@@ -68,7 +82,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const authError = checkEditorRole(request);
+  const authError = checkOwnerRole(request);
   if (authError) return authError;
 
   try {
@@ -186,23 +200,49 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const authError = checkEditorRole(request);
+  const authError = checkOwnerRole(request);
   if (authError) return authError;
 
   try {
     const body = await request.json();
-    const { id, target_id, coordinates } = body;
+    const { id, target_id, coordinates, cable_id } = body;
 
     if (!id) {
       return NextResponse.json({ error: "id is required" }, { status: 400 });
     }
 
     const supabase = getSupabaseAdmin();
+
+    // Get current route to check franchise
+    const { data: currentRoute, error: routeError } = await supabase
+      .from("cable_routes")
+      .select("franchise")
+      .eq("id", id)
+      .single();
+
+    if (routeError || !currentRoute) {
+      return NextResponse.json({ error: "Route not found" }, { status: 404 });
+    }
+
     const updateData: any = {};
     if (target_id) updateData.target_id = target_id;
     if (coordinates) {
       updateData.route_geometry = { type: "LineString", coordinates };
       updateData.length_meters = calculateRouteLength(coordinates as [number, number][]);
+    }
+    if (cable_id) {
+      // Verify cable exists and matches route franchise
+      const { data: cable, error: cableError } = await supabase
+        .from("cables")
+        .select("id")
+        .eq("id", cable_id)
+        .eq("franchise", currentRoute.franchise)
+        .single();
+
+      if (cableError || !cable) {
+        return NextResponse.json({ error: "Cable not found or franchise mismatch" }, { status: 404 });
+      }
+      updateData.cable_id = cable_id;
     }
 
     const { data, error } = await supabase
@@ -227,7 +267,7 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const authError = checkEditorRole(request);
+  const authError = checkOwnerRole(request);
   if (authError) return authError;
 
   try {
