@@ -1100,172 +1100,6 @@ export default function MapPage() {
             </div>
           )}
 
-          {/* Measure tool indicator - Top center guide */}
-          {measuring && isOwner && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-3 rounded-lg bg-slate-900/95 border border-violet-500/50 shadow-xl flex flex-col items-center gap-2 min-w-[320px]">
-              {/* Dynamic step-by-step guide */}
-              <div className="flex items-center gap-2 text-white w-full">
-                <div className="flex-1 text-center">
-                  {measurePoints.length === 0 && (
-                    <span className="font-medium text-sm">🟢 Point 1: Tower chuno (click on a Tower)</span>
-                  )}
-                  {measurePoints.length === 1 && (
-                    <span className="font-medium text-sm">🟣 Point 2: Road point jodo (click on map for intermediate points)</span>
-                  )}
-                  {measurePoints.length >= 2 && (
-                    <span className="font-medium text-sm">🔴 Last Point: DP chuno (click on a DP to finish)</span>
-                  )}
-                </div>
-                <span className="w-6 h-6 rounded-full bg-violet-500 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
-                  {measurePoints.length === 0 ? '1' : measurePoints.length + 1}
-                </span>
-              </div>
-              {/* Stats row */}
-              <div className="flex items-center gap-3 text-xs flex-wrap justify-center">
-                {measurePoints.length > 0 && (
-                  <>
-                    <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
-                      Points: {measurePoints.length}
-                    </span>
-                    <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
-                      Segments: {measureSegments.length}
-                    </span>
-                    <span className="px-2 py-1 bg-violet-600 text-white font-mono rounded">
-                      Total: {totalMeasureLength.toLocaleString()} m
-                    </span>
-                  </>
-                )}
-              </div>
-              {/* Action buttons - Undo, Clear All, Save, Cancel */}
-              <div className="flex items-center gap-2 mt-1 flex-wrap justify-center">
-                {measurePoints.length > 0 && (
-                  <button
-                    onClick={undoMeasure}
-                    className="px-3 py-1.5 bg-amber-600 text-white text-sm font-semibold rounded-lg hover:bg-amber-500 transition-colors flex items-center gap-1.5"
-                    title="Undo last point"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <path d="M3 7v6h6" />
-                      <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
-                    </svg>
-                    Undo
-                  </button>
-                )}
-                {measurePoints.length > 0 && (
-                  <button
-                    onClick={clearAllMeasure}
-                    className="px-3 py-1.5 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-500 transition-colors flex items-center gap-1.5"
-                    title="Clear all points"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
-                    Clear All
-                  </button>
-                )}
-                {measurePoints.length >= 2 && (
-                  <button
-                    onClick={finishMeasure}
-                    className="px-4 py-1.5 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors flex items-center gap-1.5"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                    Save as Cable Route
-                  </button>
-                )}
-                <button
-                  onClick={cancelMeasure}
-                  className="px-3 py-1.5 bg-slate-700 text-slate-300 text-sm font-medium rounded-lg hover:bg-slate-600 hover:text-white transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Measure tool total length box (side panel) - Always visible during measuring */}
-          {measuring && isOwner && (
-            <div className="absolute bottom-4 right-4 z-40 bg-slate-900 border border-slate-700 rounded-lg p-3 shadow-xl min-w-[220px]" style={{ right: showForm || showTowerForm || selectedDp || selectedRoute || selectedTower ? '400px' : '24px' }}>
-              <div className="flex items-center justify-between mb-2">
-                <p className="text-sm font-semibold text-white">Measure Distance</p>
-                <button onClick={cancelMeasure} className="p-1 text-slate-400 hover:text-white" aria-label="Close measure">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-              </div>
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between text-slate-300">
-                  <span>Points</span>
-                  <span className="font-mono text-white">{measurePoints.length}</span>
-                </div>
-                <div className="flex justify-between text-slate-300">
-                  <span>Segments</span>
-                  <span className="font-mono text-white">{measureSegments.length}</span>
-                </div>
-                <div className="border-t border-slate-700 pt-2 flex justify-between">
-                  <span className="font-medium text-slate-200">Total Length</span>
-                  <span className="font-mono text-lg text-violet-400">{totalMeasureLength.toLocaleString()} m</span>
-                </div>
-              </div>
-              {/* Point list with labels */}
-              {measurePoints.length > 0 && (
-                <div className="border-t border-slate-700 pt-2 mt-2 max-h-40 overflow-y-auto">
-                  <p className="text-xs font-medium text-slate-400 mb-1">Points:</p>
-                  {measurePointLabels.map((label, index) => (
-                    <div key={index} className="flex items-center gap-2 text-xs text-slate-300 py-0.5">
-                      <span className="w-5 h-5 rounded-full bg-violet-500 text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">
-                        {index + 1}
-                      </span>
-                      <span className="truncate">
-                        {label.type === 'tower' && '🗼 '}
-                        {label.type === 'dp' && '📍 '}
-                        {label.type === 'road' && '🛣️ '}
-                        {label.name} ({label.type.toUpperCase()})
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="flex gap-2 mt-3">
-                {measurePoints.length > 0 && (
-                  <button
-                    onClick={undoMeasure}
-                    className="flex-1 px-3 py-2 bg-amber-600 text-white text-sm font-semibold rounded-lg hover:bg-amber-500 transition-colors"
-                    title="Undo last point"
-                  >
-                    Undo
-                  </button>
-                )}
-                {measurePoints.length > 0 && (
-                  <button
-                    onClick={clearAllMeasure}
-                    className="flex-1 px-3 py-2 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-500 transition-colors"
-                    title="Clear all points"
-                  >
-                    Clear All
-                  </button>
-                )}
-                {measurePoints.length >= 2 && (
-                  <button
-                    onClick={finishMeasure}
-                    className="flex-1 px-3 py-2 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors"
-                  >
-                    Save as Cable Route
-                  </button>
-                )}
-                <button
-                  onClick={cancelMeasure}
-                  className="flex-1 px-3 py-2 bg-slate-700 text-slate-300 text-sm font-medium rounded-lg hover:bg-slate-600 hover:text-white transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
 
           {/* Drawing route preview line */}
           {drawingCableRoute && cableRoutePoints.length > 0 && (
@@ -1291,6 +1125,173 @@ export default function MapPage() {
             </div>
           )}
         </div>
+
+        {/* Measure tool indicator - Top center guide (fixed overlay, outside map container to prevent blinking) */}
+        {measuring && isOwner && (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-3 rounded-lg bg-slate-900/95 border border-violet-500/50 shadow-xl flex flex-col items-center gap-2 min-w-[320px] pointer-events-auto">
+            {/* Dynamic step-by-step guide */}
+            <div className="flex items-center gap-2 text-white w-full">
+              <div className="flex-1 text-center">
+                {measurePoints.length === 0 && (
+                  <span className="font-medium text-sm">🟢 Point 1: Tower chuno (click on a Tower)</span>
+                )}
+                {measurePoints.length === 1 && (
+                  <span className="font-medium text-sm">🟣 Point 2: Road point jodo (click on map for intermediate points)</span>
+                )}
+                {measurePoints.length >= 2 && (
+                  <span className="font-medium text-sm">🔴 Last Point: DP chuno (click on a DP to finish)</span>
+                )}
+              </div>
+              <span className="w-6 h-6 rounded-full bg-violet-500 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                {measurePoints.length === 0 ? '1' : measurePoints.length + 1}
+              </span>
+            </div>
+            {/* Stats row */}
+            <div className="flex items-center gap-3 text-xs flex-wrap justify-center">
+              {measurePoints.length > 0 && (
+                <>
+                  <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
+                    Points: {measurePoints.length}
+                  </span>
+                  <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
+                    Segments: {measureSegments.length}
+                  </span>
+                  <span className="px-2 py-1 bg-violet-600 text-white font-mono rounded">
+                    Total: {totalMeasureLength.toLocaleString()} m
+                  </span>
+                </>
+              )}
+            </div>
+            {/* Action buttons - Undo, Clear All, Save, Cancel */}
+            <div className="flex items-center gap-2 mt-1 flex-wrap justify-center">
+              {measurePoints.length > 0 && (
+                <button
+                  onClick={undoMeasure}
+                  className="px-3 py-1.5 bg-amber-600 text-white text-sm font-semibold rounded-lg hover:bg-amber-500 transition-colors flex items-center gap-1.5"
+                  title="Undo last point"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <path d="M3 7v6h6" />
+                    <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                  </svg>
+                  Undo
+                </button>
+              )}
+              {measurePoints.length > 0 && (
+                <button
+                  onClick={clearAllMeasure}
+                  className="px-3 py-1.5 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-500 transition-colors flex items-center gap-1.5"
+                  title="Clear all points"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <polyline points="3 6 5 6 21 6" />
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  </svg>
+                  Clear All
+                </button>
+              )}
+              {measurePoints.length >= 2 && (
+                <button
+                  onClick={finishMeasure}
+                  className="px-4 py-1.5 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors flex items-center gap-1.5"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  Save as Cable Route
+                </button>
+              )}
+              <button
+                onClick={cancelMeasure}
+                className="px-3 py-1.5 bg-slate-700 text-slate-300 text-sm font-medium rounded-lg hover:bg-slate-600 hover:text-white transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Measure tool total length box (side panel) - Fixed overlay, outside map container to prevent blinking */}
+        {measuring && isOwner && (
+          <div className="fixed bottom-4 right-4 z-40 bg-slate-900 border border-slate-700 rounded-lg p-3 shadow-xl min-w-[220px] pointer-events-auto">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-sm font-semibold text-white">Measure Distance</p>
+              <button onClick={cancelMeasure} className="p-1 text-slate-400 hover:text-white" aria-label="Close measure">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+            <div className="space-y-1 text-xs">
+              <div className="flex justify-between text-slate-300">
+                <span>Points</span>
+                <span className="font-mono text-white">{measurePoints.length}</span>
+              </div>
+              <div className="flex justify-between text-slate-300">
+                <span>Segments</span>
+                <span className="font-mono text-white">{measureSegments.length}</span>
+              </div>
+              <div className="border-t border-slate-700 pt-2 flex justify-between">
+                <span className="font-medium text-slate-200">Total Length</span>
+                <span className="font-mono text-lg text-violet-400">{totalMeasureLength.toLocaleString()} m</span>
+              </div>
+            </div>
+            {/* Point list with labels */}
+            {measurePoints.length > 0 && (
+              <div className="border-t border-slate-700 pt-2 mt-2 max-h-40 overflow-y-auto">
+                <p className="text-xs font-medium text-slate-400 mb-1">Points:</p>
+                {measurePointLabels.map((label, index) => (
+                  <div key={index} className="flex items-center gap-2 text-xs text-slate-300 py-0.5">
+                    <span className="w-5 h-5 rounded-full bg-violet-500 text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">
+                      {index + 1}
+                    </span>
+                    <span className="truncate">
+                      {label.type === 'tower' && '🗼 '}
+                      {label.type === 'dp' && '📍 '}
+                      {label.type === 'road' && '🛣️ '}
+                      {label.name} ({label.type.toUpperCase()})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2 mt-3">
+              {measurePoints.length > 0 && (
+                <button
+                  onClick={undoMeasure}
+                  className="flex-1 px-3 py-2 bg-amber-600 text-white text-sm font-semibold rounded-lg hover:bg-amber-500 transition-colors"
+                  title="Undo last point"
+                >
+                  Undo
+                </button>
+              )}
+              {measurePoints.length > 0 && (
+                <button
+                  onClick={clearAllMeasure}
+                  className="flex-1 px-3 py-2 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-500 transition-colors"
+                  title="Clear all points"
+                >
+                  Clear All
+                </button>
+              )}
+              {measurePoints.length >= 2 && (
+                <button
+                  onClick={finishMeasure}
+                  className="flex-1 px-3 py-2 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors"
+                >
+                  Save as Cable Route
+                </button>
+              )}
+              <button
+                onClick={cancelMeasure}
+                className="flex-1 px-3 py-2 bg-slate-700 text-slate-300 text-sm font-medium rounded-lg hover:bg-slate-600 hover:text-white transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Side Panel - Form / Detail / Route / Tower */}
         {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower) && (
