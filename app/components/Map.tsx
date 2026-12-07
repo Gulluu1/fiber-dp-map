@@ -783,24 +783,34 @@ export function Map({
         lineJoin: "round",
       }).addTo(mapRef.current);
 
-      // Add point markers
+      // Add point markers with numbers
       measurePoints.forEach(([lng, lat], index) => {
         const isFirst = index === 0;
         const isLast = index === measurePoints.length - 1;
+        const pointNumber = index + 1;
 
         const marker = L.marker([lat, lng], {
           icon: L.divIcon({
             className: "measure-point-marker",
             html: `
               <div style="
-                width: ${isFirst || isLast ? 20 : 16}px;
-                height: ${isFirst || isLast ? 20 : 16}px;
+                width: ${isFirst || isLast ? 28 : 24}px;
+                height: ${isFirst || isLast ? 28 : 24}px;
                 border-radius: 50%;
                 background: ${isFirst ? "#22c55e" : isLast ? "#ef4444" : "#a855f7"};
                 border: 3px solid white;
                 box-shadow: 0 2px 8px rgba(0,0,0,0.5);
                 ${isFirst ? "animation: pulse 2s infinite;" : ""}
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: ${isFirst || isLast ? '11px' : '10px'};
+                font-weight: 700;
+                color: white;
+                font-family: monospace;
+                line-height: 1;
               ">
+                ${pointNumber}
               </div>
               <style>
                 @keyframes pulse {
@@ -810,8 +820,8 @@ export function Map({
                 }
               </style>
             `,
-            iconSize: [isFirst || isLast ? 20 : 16, isFirst || isLast ? 20 : 16],
-            iconAnchor: [isFirst || isLast ? 10 : 8, isFirst || isLast ? 10 : 8],
+            iconSize: [isFirst || isLast ? 28 : 24, isFirst || isLast ? 28 : 24],
+            iconAnchor: [isFirst || isLast ? 14 : 12, isFirst || isLast ? 14 : 12],
           }),
           zIndexOffset: 1000,
           interactive: false,

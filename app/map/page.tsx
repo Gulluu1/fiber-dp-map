@@ -1040,30 +1040,64 @@ export default function MapPage() {
             </div>
           )}
 
-          {/* Measure tool indicator */}
+          {/* Measure tool indicator - Top center guide */}
           {measuring && isOwner && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-violet-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse flex items-center gap-3">
-              <span>Click on map to add points</span>
-              {measurePoints.length > 0 && (
-                <>
-                  <span className="text-xs bg-white/20 px-2 py-0.5 rounded">Points: {measurePoints.length}</span>
-                  <span className="text-xs bg-white/20 px-2 py-0.5 rounded">Total: {totalMeasureLength} m</span>
-                </>
-              )}
-              {measurePoints.length >= 2 && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-3 rounded-lg bg-slate-900/95 border border-violet-500/50 shadow-xl flex flex-col items-center gap-2 min-w-[280px]">
+              {/* Step-by-step guide */}
+              <div className="flex items-center gap-2 text-white">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-5 h-5 rounded-full bg-violet-500 text-white text-xs font-bold flex items-center justify-center">
+                    {measurePoints.length === 0 ? '1' : measurePoints.length + 1}
+                  </span>
+                  <span className="font-medium text-sm">
+                    {measurePoints.length === 0
+                      ? 'Measure Mode: Click on map to add Point 1'
+                      : `Add Point ${measurePoints.length + 1}`}
+                  </span>
+                </span>
+              </div>
+              {/* Stats row */}
+              <div className="flex items-center gap-4 text-xs">
+                {measurePoints.length > 0 && (
+                  <>
+                    <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
+                      Points: {measurePoints.length}
+                    </span>
+                    <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
+                      Segments: {measureSegments.length}
+                    </span>
+                    <span className="px-2 py-1 bg-violet-600 text-white font-mono rounded">
+                      Total: {totalMeasureLength.toLocaleString()} m
+                    </span>
+                  </>
+                )}
+              </div>
+              {/* Action buttons */}
+              <div className="flex items-center gap-2 mt-1">
+                {measurePoints.length >= 2 && (
+                  <button
+                    onClick={finishMeasure}
+                    className="px-4 py-1.5 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors flex items-center gap-1.5"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    Save as Cable Route
+                  </button>
+                )}
                 <button
-                  onClick={finishMeasure}
-                  className="ml-2 px-3 py-1 bg-white text-violet-600 text-xs font-semibold rounded hover:bg-slate-100 transition-colors"
+                  onClick={cancelMeasure}
+                  className="px-3 py-1.5 bg-slate-700 text-slate-300 text-sm font-medium rounded-lg hover:bg-slate-600 hover:text-white transition-colors"
                 >
-                  Done
+                  Cancel
                 </button>
-              )}
+              </div>
             </div>
           )}
 
-          {/* Measure tool total length box (side panel) */}
-          {measuring && isOwner && measurePoints.length > 0 && (
-            <div className="absolute bottom-4 right-4 z-40 bg-slate-900 border border-slate-700 rounded-lg p-3 shadow-xl min-w-[200px]" style={{ right: showForm || showTowerForm || selectedDp || selectedRoute || selectedTower ? '400px' : '24px' }}>
+          {/* Measure tool total length box (side panel) - Always visible during measuring */}
+          {measuring && isOwner && (
+            <div className="absolute bottom-4 right-4 z-40 bg-slate-900 border border-slate-700 rounded-lg p-3 shadow-xl min-w-[220px]" style={{ right: showForm || showTowerForm || selectedDp || selectedRoute || selectedTower ? '400px' : '24px' }}>
               <div className="flex items-center justify-between mb-2">
                 <p className="text-sm font-semibold text-white">Measure Distance</p>
                 <button onClick={cancelMeasure} className="p-1 text-slate-400 hover:text-white" aria-label="Close measure">
@@ -1087,14 +1121,22 @@ export default function MapPage() {
                   <span className="font-mono text-lg text-violet-400">{totalMeasureLength.toLocaleString()} m</span>
                 </div>
               </div>
-              {measurePoints.length >= 2 && (
+              <div className="flex gap-2 mt-3">
+                {measurePoints.length >= 2 && (
+                  <button
+                    onClick={finishMeasure}
+                    className="flex-1 px-3 py-2 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors"
+                  >
+                    Save as Cable Route
+                  </button>
+                )}
                 <button
-                  onClick={finishMeasure}
-                  className="w-full mt-3 px-3 py-2 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors"
+                  onClick={cancelMeasure}
+                  className="flex-1 px-3 py-2 bg-slate-700 text-slate-300 text-sm font-medium rounded-lg hover:bg-slate-600 hover:text-white transition-colors"
                 >
-                  Save as Cable Route
+                  Cancel
                 </button>
-              )}
+              </div>
             </div>
           )}
 
