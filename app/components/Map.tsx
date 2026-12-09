@@ -17,7 +17,7 @@ interface MapProps {
     cable: string;
     input_core_no: number;
     power_dbm: number;
-    onClick: () => void;
+    onClick: (e: L.LeafletMouseEvent) => void;
   }>;
   selectedMarkerId: string | null;
   addingMarker: boolean;
@@ -44,7 +44,7 @@ interface MapProps {
     targetId: string;
   }>;
   onCableRouteClick: (route: any) => void;
-  onTowerClick: (tower: any) => void;
+  onTowerClick: (tower: any, e: L.LeafletMouseEvent) => void;
   settingTower: boolean;
   role: "owner" | "engineer" | null;
   // Cable route drawing props
@@ -399,6 +399,11 @@ export function Map({
 
     mapRef.current = map;
 
+    // Test-only: expose map on window for Playwright tests (dev mode)
+    if (process.env.NODE_ENV === 'development') {
+      (window as any).__TEST_LEAFLET_MAP__ = map;
+    }
+
     clickHandlerRef.current = (e: L.LeafletMouseEvent) => {
       if (measuringRef.current && roleRef.current === "owner") {
         onClickRef.current(e.latlng.lat, e.latlng.lng);
@@ -501,7 +506,7 @@ export function Map({
       } else {
         pinMarker = L.marker(markerData.position as L.LatLngExpression, { icon: pinIcon })
           .addTo(mapRef.current!)
-          .on("click", markerData.onClick)
+          .on("click", (e: L.LeafletMouseEvent) => markerData.onClick(e))
           .on("mouseover", () => setHoveredMarkerId(markerData.id))
           .on("mouseout", () => setHoveredMarkerId(null));
         pinMarkersRef.current[markerData.id] = pinMarker;
@@ -562,7 +567,7 @@ export function Map({
       } else {
         marker = L.marker(tower.position as L.LatLngExpression, { icon })
           .addTo(mapRef.current!)
-          .on("click", () => onTowerClick(tower))
+          .on("click", (e: L.LeafletMouseEvent) => onTowerClick(tower, e))
           .on("mouseover", () => setHoveredMarkerId(`tower-${tower.id}`))
           .on("mouseout", () => setHoveredMarkerId(null));
         towerMarkersRef.current[tower.id] = marker;
@@ -782,9 +787,9 @@ export function Map({
       // Draw measure polyline
       measurePolylineRef.current = L.polyline(latLngs, {
         color: "#a855f7", // violet
-        weight: 3,
-        opacity: 0.9,
-        dashArray: "6, 4",
+        weight: 1.5,
+        opacity: 0.95,
+        dashArray: "4, 3",
         lineCap: "round",
         lineJoin: "round",
       }).addTo(mapRef.current);
@@ -795,23 +800,25 @@ export function Map({
         const isLast = index === measurePoints.length - 1;
         const pointNumber = index + 1;
         const pointLabel = measurePointLabels?.[index];
+        const markerSize = isFirst || isLast ? 16 : 12;
+        const markerBorder = 2;
 
         const marker = L.marker([lat, lng], {
           icon: L.divIcon({
             className: "measure-point-marker",
             html: `
               <div style="
-                width: ${isFirst || isLast ? 28 : 24}px;
-                height: ${isFirst || isLast ? 28 : 24}px;
+                width: ${markerSize}px;
+                height: ${markerSize}px;
                 border-radius: 50%;
                 background: ${isFirst ? "#22c55e" : isLast ? "#ef4444" : "#a855f7"};
-                border: 3px solid white;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+                border: ${markerBorder}px solid white;
+                box-shadow: 0 2px 6px rgba(0,0,0,0.5);
                 ${isFirst ? "animation: pulse 2s infinite;" : ""}
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: ${isFirst || isLast ? '11px' : '10px'};
+                font-size: ${isFirst || isLast ? '9px' : '8px'};
                 font-weight: 700;
                 color: white;
                 font-family: monospace;
@@ -822,13 +829,13 @@ export function Map({
               <style>
                 @keyframes pulse {
                   0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
-                  70% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+                  70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
                   100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
                 }
               </style>
             `,
-            iconSize: [isFirst || isLast ? 28 : 24, isFirst || isLast ? 28 : 24],
-            iconAnchor: [isFirst || isLast ? 14 : 12, isFirst || isLast ? 14 : 12],
+            iconSize: [markerSize, markerSize],
+            iconAnchor: [markerSize / 2, markerSize / 2],
           }),
           zIndexOffset: 1000,
           interactive: false,
@@ -885,31 +892,37 @@ export function Map({
             const midLat = (p1[0] + p2[0]) / 2;
             const midLng = (p1[1] + p2[1]) / 2;
 
+            const labelText = `${Math.round(segmentLength)} m`;
+            // Estimate label width: ~7px per char + padding
+            const estimatedWidth = labelText.length * 7 + 16;
+
             const label = L.marker([midLat, midLng], {
               icon: L.divIcon({
                 className: "measure-segment-label",
                 html: `
                   <div style="
-                    background: rgba(168, 85, 247, 0.95);
-                    color: white;
-                    padding: 2px 6px;
-                    border-radius: 3px;
-                    font-size: 10px;
-                    font-weight: 600;
-                    font-family: monospace;
-                    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+                    background: rgba(15, 23, 42, 0.98);
+                    color: #fafafa;
+                    padding: 3px 8px;
+                    border-radius: 4px;
+                    font-size: 11px;
+                    font-weight: 700;
+                    font-family: 'JetBrains Mono', 'Fira Code', 'Monaco', monospace;
+                    box-shadow: 0 2px 8px rgba(0,0,0,0.6), 0 0 0 1px rgba(168, 85, 247, 0.3);
                     pointer-events: none;
                     white-space: nowrap;
                     transform: translateX(-50%) translateY(-100%);
-                    border: 1px solid #7c3aed;
+                    border: 2px solid #a855f7;
+                    text-shadow: 0 1px 2px rgba(0,0,0,0.8);
                   ">
-                    ${Math.round(segmentLength)} m
+                    ${labelText}
                   </div>
                 `,
-                iconSize: [1, 1],
-                iconAnchor: [0, 0],
+                iconSize: [estimatedWidth, 24],
+                iconAnchor: [estimatedWidth / 2, 24],
               }),
               interactive: false,
+              zIndexOffset: 500,
             }).addTo(mapRef.current!);
 
             measureSegmentLabelsRef.current.push(label);

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
+import L from "leaflet";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DPForm } from "@/app/components/DPForm";
 import { DPDetailPanel } from "@/app/components/DPDetailPanel";
@@ -130,6 +131,9 @@ export default function MapPage() {
   const [totalMeasureLength, setTotalMeasureLength] = useState(0);
   const [showMeasureSaveForm, setShowMeasureSaveForm] = useState(false);
   const [measureFormData, setMeasureFormData] = useState<{ sourceType: "tower" | "dp"; sourceId: string; targetType: "tower" | "dp"; targetId: string; cableId: string; coreNumber: number } | null>(null);
+  const [measureClickTarget, setMeasureClickTarget] = useState<{ type: "tower" | "dp"; data: Tower | DP; lat: number; lng: number } | null>(null);
+  // Context menu for DP/Tower clicks in measure mode
+  const [contextMenu, setContextMenu] = useState<{ type: "dp" | "tower"; data: DP | Tower; lat: number; lng: number; x: number; y: number } | null>(null);
 
   // Map state
   const [mapCenter, setMapCenter] = useState<[number, number]>([20.5937, 78.9629]); // India center
@@ -221,6 +225,8 @@ export default function MapPage() {
 
   const handleMapClick = (lat: number, lng: number) => {
     if (!isOwner) return;
+    // Close context menu on map click
+    setContextMenu(null);
     if (measuring) {
       handleMeasureMapClick(lat, lng);
     } else if (drawingCableRoute && !showCableRouteForm) {
@@ -414,35 +420,72 @@ export default function MapPage() {
   };
 
   const startAddDp = () => {
-    setEditingDp(null);
-    setAddingMarker(true);
-    setShowForm(false);
-    setSettingTower(false);
-    setError("");
+    if (addingMarker) {
+      // Toggle off: cancel adding DP
+      setAddingMarker(false);
+      setEditingDp(null);
+      setShowForm(false);
+      setSettingTower(false);
+      setError("");
+    } else {
+      // Start adding DP
+      setEditingDp(null);
+      setAddingMarker(true);
+      setShowForm(false);
+      setSettingTower(false);
+      setDrawingCableRoute(false);
+      setMeasuring(false);
+      setShowTowerForm(false);
+      setShowCableRouteForm(false);
+      setError("");
+    }
   };
 
   const startSetTower = () => {
-    setSettingTower(true);
-    setAddingMarker(false);
-    setShowForm(false);
-    setError("");
+    if (settingTower) {
+      // Toggle off: cancel setting tower
+      setSettingTower(false);
+      setPendingTowerLocation(null);
+      setShowTowerForm(false);
+      setEditingTower(null);
+      setAddingMarker(false);
+      setShowForm(false);
+      setError("");
+    } else {
+      // Start setting tower
+      setSettingTower(true);
+      setAddingMarker(false);
+      setShowForm(false);
+      setDrawingCableRoute(false);
+      setMeasuring(false);
+      setShowTowerForm(false);
+      setShowCableRouteForm(false);
+      setError("");
+    }
   };
 
   const startDrawCableRoute = () => {
-    setDrawingCableRoute(true);
-    setAddingMarker(false);
-    setSettingTower(false);
-    setShowForm(false);
-    setShowTowerForm(false);
-    setCableRouteSource(null);
-    setCableRoutePoints([]);
-    setCableRouteTargetDpId(null);
-    setShowCableRouteForm(false);
-    setCableRouteFormData(null);
-    setSelectedDp(null);
-    setSelectedRoute(null);
-    setSelectedTower(null);
-    setError("");
+    if (drawingCableRoute) {
+      // Toggle off: cancel drawing cable route
+      cancelDrawCableRoute();
+    } else {
+      // Start drawing cable route
+      setDrawingCableRoute(true);
+      setAddingMarker(false);
+      setSettingTower(false);
+      setShowForm(false);
+      setShowTowerForm(false);
+      setMeasuring(false);
+      setCableRouteSource(null);
+      setCableRoutePoints([]);
+      setCableRouteTargetDpId(null);
+      setShowCableRouteForm(false);
+      setCableRouteFormData(null);
+      setSelectedDp(null);
+      setSelectedRoute(null);
+      setSelectedTower(null);
+      setError("");
+    }
   };
 
   const cancelDrawCableRoute = () => {
@@ -457,29 +500,35 @@ export default function MapPage() {
 
   // Measure tool handlers
   const startMeasure = () => {
-    setMeasuring(true);
-    setAddingMarker(false);
-    setSettingTower(false);
-    setDrawingCableRoute(false);
-    setShowForm(false);
-    setShowTowerForm(false);
-    setShowCableRouteForm(false);
-    setCableRouteSource(null);
-    setCableRoutePoints([]);
-    setCableRouteTargetDpId(null);
-    setCableRouteFormData(null);
-    setMeasurePoints([]);
-    setMeasureSegments([]);
-    setTotalMeasureLength(0);
-    setShowMeasureSaveForm(false);
-    setMeasureFormData(null);
-    setSelectedDp(null);
-    setSelectedRoute(null);
-    setSelectedTower(null);
-    setEditingRouteId(null);
-    setEditingRouteCoords(null);
-    setEditingRoute(null);
-    setError("");
+    if (measuring) {
+      // Toggle off: cancel measuring
+      cancelMeasure();
+    } else {
+      // Start measuring
+      setMeasuring(true);
+      setAddingMarker(false);
+      setSettingTower(false);
+      setDrawingCableRoute(false);
+      setShowForm(false);
+      setShowTowerForm(false);
+      setShowCableRouteForm(false);
+      setCableRouteSource(null);
+      setCableRoutePoints([]);
+      setCableRouteTargetDpId(null);
+      setCableRouteFormData(null);
+      setMeasurePoints([]);
+      setMeasureSegments([]);
+      setTotalMeasureLength(0);
+      setShowMeasureSaveForm(false);
+      setMeasureFormData(null);
+      setSelectedDp(null);
+      setSelectedRoute(null);
+      setSelectedTower(null);
+      setEditingRouteId(null);
+      setEditingRouteCoords(null);
+      setEditingRoute(null);
+      setError("");
+    }
   };
 
   const cancelMeasure = () => {
@@ -490,7 +539,87 @@ export default function MapPage() {
     setTotalMeasureLength(0);
     setShowMeasureSaveForm(false);
     setMeasureFormData(null);
+    setContextMenu(null);
     setError("");
+  };
+
+  // ESC key handler to exit all modes
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        // Cancel all active modes
+        if (addingMarker) {
+          setAddingMarker(false);
+          setEditingDp(null);
+          setShowForm(false);
+        }
+        if (settingTower) {
+          setSettingTower(false);
+          setPendingTowerLocation(null);
+          setShowTowerForm(false);
+          setEditingTower(null);
+        }
+        if (drawingCableRoute) {
+          cancelDrawCableRoute();
+        }
+        if (measuring) {
+          cancelMeasure();
+        }
+        // Close context menu
+        setContextMenu(null);
+        // Close side panels
+        setSelectedDp(null);
+        setSelectedRoute(null);
+        setSelectedTower(null);
+        setEditingRouteId(null);
+        setEditingRouteCoords(null);
+        setEditingRoute(null);
+        setShowMeasureSaveForm(false);
+        setError("");
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [addingMarker, settingTower, drawingCableRoute, measuring, cancelDrawCableRoute, cancelMeasure]);
+
+  // Context menu handlers for measure mode
+  const handleMeasureFromHere = () => {
+    if (!contextMenu) return;
+
+    const { type, data, lat, lng } = contextMenu;
+    const point: [number, number] = [lng, lat];
+    const label = { name: type === "dp" ? (data as DP).dp_number : (data as Tower).name, type: type as "tower" | "dp" };
+
+    setMeasurePoints(prev => {
+      const newPoints = [...prev, point];
+      if (newPoints.length >= 2) {
+        const segments = calculateSegmentLengths(newPoints);
+        setMeasureSegments(segments);
+        setTotalMeasureLength(calculateTotalLength(segments));
+      }
+      return newPoints;
+    });
+
+    setMeasurePointLabels(prev => [...prev, label]);
+    setContextMenu(null);
+  };
+
+  const handleViewInfo = () => {
+    if (!contextMenu) return;
+
+    const { type, data } = contextMenu;
+    if (type === "dp") {
+      setSelectedDp(data as DP);
+    } else {
+      setSelectedTower(data as Tower);
+    }
+    setContextMenu(null);
+  };
+
+  // Close context menu on map click
+  const handleCloseContextMenu = () => {
+    setContextMenu(null);
   };
 
   const undoMeasure = () => {
@@ -596,14 +725,14 @@ export default function MapPage() {
       const tower = towers.find(t => t.id === data.sourceId);
       if (!tower || tower.franchise !== cable.franchise) {
         setIsSubmitting(false);
-        setError("Source tower franchise mismatch");
+        setError(`Source tower must be ${cable.franchise} franchise (cable is ${cable.franchise})`);
         return;
       }
     } else {
       const dp = dps.find(d => d.id === data.sourceId);
       if (!dp || dp.franchise !== cable.franchise) {
         setIsSubmitting(false);
-        setError("Source DP franchise mismatch");
+        setError(`Source DP must be ${cable.franchise} franchise (cable is ${cable.franchise})`);
         return;
       }
     }
@@ -612,14 +741,14 @@ export default function MapPage() {
       const tower = towers.find(t => t.id === data.targetId);
       if (!tower || tower.franchise !== cable.franchise) {
         setIsSubmitting(false);
-        setError("Target tower franchise mismatch");
+        setError(`Target tower must be ${cable.franchise} franchise (cable is ${cable.franchise})`);
         return;
       }
     } else {
       const dp = dps.find(d => d.id === data.targetId);
       if (!dp || dp.franchise !== cable.franchise) {
         setIsSubmitting(false);
-        setError("Target DP franchise mismatch");
+        setError(`Target DP must be ${cable.franchise} franchise (cable is ${cable.franchise})`);
         return;
       }
     }
@@ -837,7 +966,7 @@ export default function MapPage() {
     setIsDeleting(null);
   };
 
-  const selectDp = (dp: DP) => {
+  const selectDp = (dp: DP, e?: L.LeafletMouseEvent) => {
     // If in cable route drawing mode and we have a source, this is the target DP
     if (drawingCableRoute && cableRouteSource && !showCableRouteForm) {
       // Check if same franchise
@@ -865,7 +994,23 @@ export default function MapPage() {
       return;
     }
 
-    // Normal DP selection
+    // For Owner: always show context menu on DP click (in any mode)
+    if (isOwner) {
+      // Get screen coordinates from event
+      const x = e?.containerPoint?.x ?? 0;
+      const y = e?.containerPoint?.y ?? 0;
+      setContextMenu({
+        type: "dp",
+        data: dp,
+        lat: dp.latitude,
+        lng: dp.longitude,
+        x,
+        y
+      });
+      return;
+    }
+
+    // Normal DP selection (for Engineer)
     setSelectedDp(dp);
     setSelectedRoute(null);
     setSelectedTower(null);
@@ -911,7 +1056,24 @@ export default function MapPage() {
     }
   };
 
-  const selectTower = (tower: Tower) => {
+  const selectTower = (tower: Tower, e?: L.LeafletMouseEvent) => {
+    // For Owner: always show context menu on Tower click (in any mode)
+    if (isOwner) {
+      // Get screen coordinates from event
+      const x = e?.containerPoint?.x ?? 0;
+      const y = e?.containerPoint?.y ?? 0;
+      setContextMenu({
+        type: "tower",
+        data: tower,
+        lat: tower.latitude,
+        lng: tower.longitude,
+        x,
+        y
+      });
+      return;
+    }
+
+    // Normal Tower selection (for Engineer)
     setSelectedTower(tower);
     setSelectedDp(null);
     setSelectedRoute(null);
@@ -946,7 +1108,7 @@ export default function MapPage() {
     cable: dp.cable?.name || "Unknown",
     input_core_no: dp.input_core_no,
     power_dbm: dp.power_dbm,
-    onClick: () => selectDp(dp),
+    onClick: (e: L.LeafletMouseEvent) => selectDp(dp, e),
   }));
 
   const towerMarkers = towers.map((tower, index) => ({
@@ -979,7 +1141,7 @@ export default function MapPage() {
         <div className="fixed top-20 right-6 z-[9999] flex flex-col items-end gap-2" style={{ position: 'fixed', top: '80px', right: '24px', zIndex: 9999 }}>
           <button
             onClick={startAddDp}
-            disabled={addingMarker || settingTower}
+            disabled={settingTower || drawingCableRoute || measuring}
             className="w-14 h-14 rounded-full bg-blue-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-blue-600/50 transition-all hover:bg-blue-500 hover:shadow-2xl hover:shadow-blue-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
             aria-label={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
@@ -995,7 +1157,7 @@ export default function MapPage() {
           {/* Set Tower Button - Visible for Owner in toolbar */}
           <button
             onClick={startSetTower}
-            disabled={addingMarker || settingTower || drawingCableRoute}
+            disabled={addingMarker || drawingCableRoute || measuring}
             className="w-14 h-14 rounded-full bg-amber-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-amber-600/50 transition-all hover:bg-amber-500 hover:shadow-2xl hover:shadow-amber-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
             aria-label={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
@@ -1012,7 +1174,7 @@ export default function MapPage() {
           {/* Draw Cable Route Button - Visible for Owner in toolbar */}
           <button
             onClick={startDrawCableRoute}
-            disabled={addingMarker || settingTower || drawingCableRoute || measuring}
+            disabled={addingMarker || settingTower || measuring}
             className="w-14 h-14 rounded-full bg-emerald-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-emerald-600/50 transition-all hover:bg-emerald-500 hover:shadow-2xl hover:shadow-emerald-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
             aria-label={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
@@ -1028,7 +1190,7 @@ export default function MapPage() {
           {/* Measure Button - Visible for Owner in toolbar */}
           <button
             onClick={startMeasure}
-            disabled={addingMarker || settingTower || drawingCableRoute || measuring}
+            disabled={addingMarker || settingTower || drawingCableRoute}
             className="w-14 h-14 rounded-full bg-violet-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-violet-600/50 transition-all hover:bg-violet-500 hover:shadow-2xl hover:shadow-violet-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-violet-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={measuring ? "Cancel measuring" : "Measure Distance"}
             aria-label={measuring ? "Cancel measuring" : "Measure Distance"}
@@ -1047,10 +1209,149 @@ export default function MapPage() {
         </div>
       )}
 
+      {/* Measure tool side panel - Left side column (fixed, outside map container to prevent blinking) */}
+      {measuring && isOwner && (
+        <div className="fixed inset-y-0 left-0 z-50 w-[340px] bg-slate-900 border-r border-slate-800 shadow-2xl shadow-black/50 flex flex-col animate-slide-in-right">
+          {/* Header */}
+          <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
+            <div className="flex items-center gap-3">
+              <span className="px-2 py-1 rounded text-xs font-semibold bg-violet-500/20 text-violet-400 border border-violet-500/30">
+                Measure
+              </span>
+              <h3 className="text-lg font-semibold text-white">Measure Distance</h3>
+            </div>
+            <button onClick={cancelMeasure} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors" aria-label="Close measure">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Dynamic step-by-step guide */}
+          <div className="p-4 border-b border-slate-800 flex-shrink-0 bg-slate-900/50">
+            <div className="flex items-center gap-2 text-white">
+              <div className="flex-1 text-center">
+                {measurePoints.length === 0 && (
+                  <span className="font-medium text-sm">🟢 Point 1: Tower chuno (click on a Tower)</span>
+                )}
+                {measurePoints.length === 1 && (
+                  <span className="font-medium text-sm">🟣 Point 2: Road point jodo (click on map for intermediate points)</span>
+                )}
+                {measurePoints.length >= 2 && (
+                  <span className="font-medium text-sm">🔴 Last Point: DP chuno (click on a DP to finish)</span>
+                )}
+              </div>
+              <span className="w-6 h-6 rounded-full bg-violet-500 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                {measurePoints.length === 0 ? '1' : measurePoints.length + 1}
+              </span>
+            </div>
+          </div>
+
+          {/* Stats row */}
+          <div className="p-4 border-b border-slate-800 flex-shrink-0 bg-slate-900/50">
+            {measurePoints.length > 0 && (
+              <div className="flex items-center gap-2 text-xs flex-wrap justify-center">
+                <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
+                  Points: {measurePoints.length}
+                </span>
+                <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
+                  Segments: {measureSegments.length}
+                </span>
+                <span className="px-2 py-1 bg-violet-600 text-white font-mono rounded">
+                  Total: {totalMeasureLength.toLocaleString()} m
+                </span>
+              </div>
+            )}
+            {measurePoints.length === 0 && (
+              <p className="text-sm text-slate-400 text-center">Click on a Tower to start measuring</p>
+            )}
+          </div>
+
+          {/* Point list with labels */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-2">
+            {measurePoints.length > 0 && (
+              <>
+                <p className="text-xs font-medium text-slate-400">Points:</p>
+                {measurePointLabels.map((label, index) => (
+                  <div key={index} className="flex items-center gap-2 text-xs text-slate-300 py-1.5 px-2 rounded-lg bg-slate-800/50 hover:bg-slate-800 transition-colors">
+                    <span className="w-6 h-6 rounded-full bg-violet-500 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                      {index + 1}
+                    </span>
+                    <span className="truncate flex-1">
+                      {label.type === 'tower' && '🗼 '}
+                      {label.type === 'dp' && '📍 '}
+                      {label.type === 'road' && '🛣️ '}
+                      {label.name} ({label.type.toUpperCase()})
+                    </span>
+                    {index === measurePoints.length - 1 && (
+                      <span className="text-xs text-violet-400 font-medium">Last</span>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}
+            {measurePoints.length === 0 && (
+              <div className="text-center py-8 text-slate-500">
+                <p className="text-sm">No points added yet</p>
+                <p className="text-xs mt-1">Click on a Tower to start</p>
+              </div>
+            )}
+          </div>
+
+          {/* Action buttons */}
+          <div className="p-4 border-t border-slate-800 flex-shrink-0 space-y-2">
+            {measurePoints.length > 0 && (
+              <button
+                onClick={undoMeasure}
+                className="w-full px-4 py-2.5 bg-amber-600 text-white text-sm font-semibold rounded-lg hover:bg-amber-500 transition-colors flex items-center justify-center gap-2"
+                title="Undo last point"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <path d="M3 7v6h6" />
+                  <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                </svg>
+                Undo Last Point
+              </button>
+            )}
+            {measurePoints.length > 0 && (
+              <button
+                onClick={clearAllMeasure}
+                className="w-full px-4 py-2.5 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-500 transition-colors flex items-center justify-center gap-2"
+                title="Clear all points"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                </svg>
+                Clear All
+              </button>
+            )}
+            {measurePoints.length >= 2 && (
+              <button
+                onClick={finishMeasure}
+                className="w-full px-4 py-2.5 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors flex items-center justify-center gap-2"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Save as Cable Route
+              </button>
+            )}
+            <button
+              onClick={cancelMeasure}
+              className="w-full px-4 py-2.5 bg-slate-700 text-slate-300 text-sm font-medium rounded-lg hover:bg-slate-600 hover:text-white transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main content: Map + Side Panel */}
       <div className="flex-1 flex relative">
         {/* Map - takes remaining space, shifts left when panel open */}
-        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower) ? 'map-with-panel' : ''}`}>
+        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) ? 'map-with-panel' : ''} ${measuring && isOwner ? 'ml-[340px]' : ''}`}>
           <Map
             center={mapCenter}
             zoom={mapZoom}
@@ -1126,175 +1427,8 @@ export default function MapPage() {
           )}
         </div>
 
-        {/* Measure tool indicator - Top center guide (fixed overlay, outside map container to prevent blinking) */}
-        {measuring && isOwner && (
-          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-3 rounded-lg bg-slate-900/95 border border-violet-500/50 shadow-xl flex flex-col items-center gap-2 min-w-[320px] pointer-events-auto">
-            {/* Dynamic step-by-step guide */}
-            <div className="flex items-center gap-2 text-white w-full">
-              <div className="flex-1 text-center">
-                {measurePoints.length === 0 && (
-                  <span className="font-medium text-sm">🟢 Point 1: Tower chuno (click on a Tower)</span>
-                )}
-                {measurePoints.length === 1 && (
-                  <span className="font-medium text-sm">🟣 Point 2: Road point jodo (click on map for intermediate points)</span>
-                )}
-                {measurePoints.length >= 2 && (
-                  <span className="font-medium text-sm">🔴 Last Point: DP chuno (click on a DP to finish)</span>
-                )}
-              </div>
-              <span className="w-6 h-6 rounded-full bg-violet-500 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
-                {measurePoints.length === 0 ? '1' : measurePoints.length + 1}
-              </span>
-            </div>
-            {/* Stats row */}
-            <div className="flex items-center gap-3 text-xs flex-wrap justify-center">
-              {measurePoints.length > 0 && (
-                <>
-                  <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
-                    Points: {measurePoints.length}
-                  </span>
-                  <span className="px-2 py-1 bg-violet-500/20 border border-violet-500/30 rounded text-violet-300 font-mono">
-                    Segments: {measureSegments.length}
-                  </span>
-                  <span className="px-2 py-1 bg-violet-600 text-white font-mono rounded">
-                    Total: {totalMeasureLength.toLocaleString()} m
-                  </span>
-                </>
-              )}
-            </div>
-            {/* Action buttons - Undo, Clear All, Save, Cancel */}
-            <div className="flex items-center gap-2 mt-1 flex-wrap justify-center">
-              {measurePoints.length > 0 && (
-                <button
-                  onClick={undoMeasure}
-                  className="px-3 py-1.5 bg-amber-600 text-white text-sm font-semibold rounded-lg hover:bg-amber-500 transition-colors flex items-center gap-1.5"
-                  title="Undo last point"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <path d="M3 7v6h6" />
-                    <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
-                  </svg>
-                  Undo
-                </button>
-              )}
-              {measurePoints.length > 0 && (
-                <button
-                  onClick={clearAllMeasure}
-                  className="px-3 py-1.5 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-500 transition-colors flex items-center gap-1.5"
-                  title="Clear all points"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <polyline points="3 6 5 6 21 6" />
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  </svg>
-                  Clear All
-                </button>
-              )}
-              {measurePoints.length >= 2 && (
-                <button
-                  onClick={finishMeasure}
-                  className="px-4 py-1.5 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors flex items-center gap-1.5"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  Save as Cable Route
-                </button>
-              )}
-              <button
-                onClick={cancelMeasure}
-                className="px-3 py-1.5 bg-slate-700 text-slate-300 text-sm font-medium rounded-lg hover:bg-slate-600 hover:text-white transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Measure tool total length box (side panel) - Fixed overlay, outside map container to prevent blinking */}
-        {measuring && isOwner && (
-          <div className="fixed bottom-4 right-4 z-40 bg-slate-900 border border-slate-700 rounded-lg p-3 shadow-xl min-w-[220px] pointer-events-auto">
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-sm font-semibold text-white">Measure Distance</p>
-              <button onClick={cancelMeasure} className="p-1 text-slate-400 hover:text-white" aria-label="Close measure">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-            <div className="space-y-1 text-xs">
-              <div className="flex justify-between text-slate-300">
-                <span>Points</span>
-                <span className="font-mono text-white">{measurePoints.length}</span>
-              </div>
-              <div className="flex justify-between text-slate-300">
-                <span>Segments</span>
-                <span className="font-mono text-white">{measureSegments.length}</span>
-              </div>
-              <div className="border-t border-slate-700 pt-2 flex justify-between">
-                <span className="font-medium text-slate-200">Total Length</span>
-                <span className="font-mono text-lg text-violet-400">{totalMeasureLength.toLocaleString()} m</span>
-              </div>
-            </div>
-            {/* Point list with labels */}
-            {measurePoints.length > 0 && (
-              <div className="border-t border-slate-700 pt-2 mt-2 max-h-40 overflow-y-auto">
-                <p className="text-xs font-medium text-slate-400 mb-1">Points:</p>
-                {measurePointLabels.map((label, index) => (
-                  <div key={index} className="flex items-center gap-2 text-xs text-slate-300 py-0.5">
-                    <span className="w-5 h-5 rounded-full bg-violet-500 text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">
-                      {index + 1}
-                    </span>
-                    <span className="truncate">
-                      {label.type === 'tower' && '🗼 '}
-                      {label.type === 'dp' && '📍 '}
-                      {label.type === 'road' && '🛣️ '}
-                      {label.name} ({label.type.toUpperCase()})
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="flex gap-2 mt-3">
-              {measurePoints.length > 0 && (
-                <button
-                  onClick={undoMeasure}
-                  className="flex-1 px-3 py-2 bg-amber-600 text-white text-sm font-semibold rounded-lg hover:bg-amber-500 transition-colors"
-                  title="Undo last point"
-                >
-                  Undo
-                </button>
-              )}
-              {measurePoints.length > 0 && (
-                <button
-                  onClick={clearAllMeasure}
-                  className="flex-1 px-3 py-2 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-500 transition-colors"
-                  title="Clear all points"
-                >
-                  Clear All
-                </button>
-              )}
-              {measurePoints.length >= 2 && (
-                <button
-                  onClick={finishMeasure}
-                  className="flex-1 px-3 py-2 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-500 transition-colors"
-                >
-                  Save as Cable Route
-                </button>
-              )}
-              <button
-                onClick={cancelMeasure}
-                className="flex-1 px-3 py-2 bg-slate-700 text-slate-300 text-sm font-medium rounded-lg hover:bg-slate-600 hover:text-white transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Side Panel - Form / Detail / Route / Tower */}
-        {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower) && (
+        {/* Side Panel - Form / Detail / Route / Tower / Measure Save Form */}
+        {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) && (
           <div className="fixed inset-y-0 right-0 z-50 w-[400px] sm:w-[440px] lg:w-[480px] animate-slide-in-right">
             <div className="h-full flex flex-col bg-slate-900 border-l border-slate-800 shadow-2xl shadow-black/50">
               {/* Add/Edit DP Form */}
@@ -1432,6 +1566,22 @@ export default function MapPage() {
               )}
             </div>
           </div>
+        )}
+
+        {/* Context Menu for Measure Mode */}
+        {contextMenu && (
+          <MeasureContextMenu
+            isOpen={true}
+            onClose={handleCloseContextMenu}
+            type={contextMenu.type}
+            data={contextMenu.data}
+            lat={contextMenu.lat}
+            lng={contextMenu.lng}
+            x={contextMenu.x}
+            y={contextMenu.y}
+            onMeasureFromHere={handleMeasureFromHere}
+            onViewInfo={handleViewInfo}
+          />
         )}
 
         {/* Error toast */}
@@ -1814,6 +1964,7 @@ function MeasureSaveForm({ measurePoints, totalLength, cables, towers, dps, onSu
   const [cableId, setCableId] = useState("");
   const [coreNumber, setCoreNumber] = useState(1);
   const [franchise, setFranchise] = useState<"GTPL" | "RADINET">("GTPL");
+  const [formError, setFormError] = useState("");
 
   const sourceOptions = sourceType === "tower"
     ? towers.filter(t => t.franchise === franchise)
@@ -1838,13 +1989,40 @@ function MeasureSaveForm({ measurePoints, totalLength, cables, towers, dps, onSu
       setCableId(filteredCables[0].id);
       setCoreNumber(1);
     }
+    setFormError("");
   }, [franchise, sourceType, targetType, sourceOptions, targetOptions, filteredCables, typedSourceOptions, typedTargetOptions]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sourceId || !targetId || !cableId) return;
+    setFormError("");
+
+    // Validation with clear error messages
+    if (sourceOptions.length === 0) {
+      setFormError(`No ${sourceType === "tower" ? "towers" : "DPs"} available for ${franchise} franchise. Add a ${sourceType === "tower" ? "tower" : "DP"} first.`);
+      return;
+    }
+    if (targetOptions.length === 0) {
+      setFormError(`No ${targetType === "tower" ? "towers" : "DPs"} available for ${franchise} franchise. Add a ${targetType === "tower" ? "tower" : "DP"} first.`);
+      return;
+    }
+    if (filteredCables.length === 0) {
+      setFormError(`No cables available for ${franchise} franchise. Add a cable first.`);
+      return;
+    }
+    if (!sourceId) {
+      setFormError("Please select a source");
+      return;
+    }
+    if (!targetId) {
+      setFormError("Please select a target");
+      return;
+    }
+    if (!cableId) {
+      setFormError("Please select a cable");
+      return;
+    }
     if (sourceId === targetId) {
-      alert("Source and target cannot be the same");
+      setFormError("Source and target cannot be the same");
       return;
     }
     onSubmit({ sourceType, sourceId, targetType, targetId, cableId, coreNumber });
@@ -2086,6 +2264,13 @@ function MeasureSaveForm({ measurePoints, totalLength, cables, towers, dps, onSu
           </div>
         </div>
 
+        {/* Form Validation Error */}
+        {formError && (
+          <div className="bg-red-500/20 border border-red-500/30 text-red-400 text-xs px-3 py-2 rounded-lg animate-slide-up">
+            {formError}
+          </div>
+        )}
+
         {/* Actions */}
         <div className="flex gap-3 pt-4 border-t border-slate-800 flex-shrink-0">
           <button
@@ -2098,13 +2283,87 @@ function MeasureSaveForm({ measurePoints, totalLength, cables, towers, dps, onSu
           </button>
           <button
             type="submit"
-            disabled={isLoading || !sourceId || !targetId || !cableId || filteredCables.length === 0 || sourceOptions.length === 0 || targetOptions.length === 0}
+            disabled={isLoading}
             className="flex-1 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-violet-500 disabled:opacity-50"
           >
             {isLoading ? "Saving..." : "Save Cable Route"}
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+// Context Menu Component for DP/Tower clicks in measure mode
+interface MeasureContextMenuProps {
+  isOpen: boolean;
+  onClose: () => void;
+  type: "dp" | "tower";
+  data: DP | Tower;
+  lat: number;
+  lng: number;
+  x: number;
+  y: number;
+  onMeasureFromHere: () => void;
+  onViewInfo: () => void;
+}
+
+function MeasureContextMenu({ isOpen, onClose, type, data, lat, lng, x, y, onMeasureFromHere, onViewInfo }: MeasureContextMenuProps) {
+  if (!isOpen) return null;
+
+  const dpData = type === "dp" ? data as DP : null;
+  const towerData = type === "tower" ? data as Tower : null;
+
+  return (
+    <div
+      className="fixed z-[10000] pointer-events-auto animate-fade-in"
+      style={{ left: x, top: y }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div className="bg-slate-900 border border-slate-700 rounded-lg shadow-xl min-w-[180px] overflow-hidden">
+        <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/50 flex items-center gap-2">
+          {type === "dp" ? (
+            <span className="px-2 py-0.5 rounded text-xs font-semibold bg-blue-500/20 text-blue-400 border border-blue-500/30">DP</span>
+          ) : (
+            <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30">Tower</span>
+          )}
+          <span className="text-sm font-medium text-white truncate flex-1">
+            {type === "dp" ? dpData?.dp_number : towerData?.name}
+          </span>
+        </div>
+        <div className="py-1">
+          <button
+            onClick={onMeasureFromHere}
+            className="w-full px-3 py-2 text-left text-sm text-slate-300 hover:bg-violet-600 hover:text-white transition-colors flex items-center gap-2"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M3 3h18v18H3z" />
+              <path d="M12 3v18" />
+              <path d="M3 12h18" />
+              <path d="M16 3l-4 4-4-4" />
+              <path d="M8 21l4-4 4 4" />
+              <path d="M3 8l4-4 4 4" />
+              <path d="M21 16l-4 4-4-4" />
+            </svg>
+            Measure from here
+          </button>
+          <button
+            onClick={onViewInfo}
+            className="w-full px-3 py-2 text-left text-sm text-slate-300 hover:bg-slate-700 hover:text-white transition-colors flex items-center gap-2"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 16v-4" />
+              <path d="M12 8h.01" />
+            </svg>
+            View Info
+          </button>
+        </div>
+        <div className="px-2 py-1.5 border-t border-slate-700 bg-slate-800/50 text-xs text-slate-500">
+          Lat: {lat.toFixed(6)}<br />
+          Lng: {lng.toFixed(6)}
+        </div>
+      </div>
     </div>
   );
 }
