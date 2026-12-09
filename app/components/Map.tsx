@@ -506,7 +506,10 @@ export function Map({
       } else {
         pinMarker = L.marker(markerData.position as L.LatLngExpression, { icon: pinIcon })
           .addTo(mapRef.current!)
-          .on("click", (e: L.LeafletMouseEvent) => markerData.onClick(e))
+          .on("click", (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e.originalEvent);
+            markerData.onClick(e);
+          })
           .on("mouseover", () => setHoveredMarkerId(markerData.id))
           .on("mouseout", () => setHoveredMarkerId(null));
         pinMarkersRef.current[markerData.id] = pinMarker;
@@ -567,7 +570,10 @@ export function Map({
       } else {
         marker = L.marker(tower.position as L.LatLngExpression, { icon })
           .addTo(mapRef.current!)
-          .on("click", (e: L.LeafletMouseEvent) => onTowerClick(tower, e))
+          .on("click", (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e.originalEvent);
+            onTowerClick(tower, e);
+          })
           .on("mouseover", () => setHoveredMarkerId(`tower-${tower.id}`))
           .on("mouseout", () => setHoveredMarkerId(null));
         towerMarkersRef.current[tower.id] = marker;

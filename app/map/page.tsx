@@ -104,6 +104,7 @@ export default function MapPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [addingMarker, setAddingMarker] = useState(false);
   const [settingTower, setSettingTower] = useState(false);
   const [pendingTowerLocation, setPendingTowerLocation] = useState<[number, number] | null>(null);
@@ -517,6 +518,7 @@ export default function MapPage() {
       setCableRouteTargetDpId(null);
       setCableRouteFormData(null);
       setMeasurePoints([]);
+      setMeasurePointLabels([]);
       setMeasureSegments([]);
       setTotalMeasureLength(0);
       setShowMeasureSaveForm(false);
@@ -526,6 +528,8 @@ export default function MapPage() {
       setSelectedTower(null);
       setEditingRouteId(null);
       setEditingRouteCoords(null);
+      setError("");
+      setSuccessMessage("");
       setEditingRoute(null);
       setError("");
     }
@@ -541,6 +545,7 @@ export default function MapPage() {
     setMeasureFormData(null);
     setContextMenu(null);
     setError("");
+    setSuccessMessage("");
   };
 
   // ESC key handler to exit all modes
@@ -592,6 +597,11 @@ export default function MapPage() {
     const label = { name: type === "dp" ? (data as DP).dp_number : (data as Tower).name, type: type as "tower" | "dp" };
 
     setMeasurePoints(prev => {
+      // Prevent duplicate points (same coordinates as last point)
+      const lastPoint = prev[prev.length - 1];
+      if (lastPoint && Math.abs(lastPoint[0] - point[0]) < 0.00001 && Math.abs(lastPoint[1] - point[1]) < 0.00001) {
+        return prev; // Skip adding duplicate
+      }
       const newPoints = [...prev, point];
       if (newPoints.length >= 2) {
         const segments = calculateSegmentLengths(newPoints);
@@ -601,7 +611,13 @@ export default function MapPage() {
       return newPoints;
     });
 
-    setMeasurePointLabels(prev => [...prev, label]);
+    setMeasurePointLabels(prev => {
+      const lastLabel = prev[prev.length - 1];
+      if (lastLabel && lastLabel.name === label.name && lastLabel.type === label.type) {
+        return prev; // Skip adding duplicate label
+      }
+      return [...prev, label];
+    });
     setContextMenu(null);
   };
 
@@ -682,6 +698,11 @@ export default function MapPage() {
       : { name: "Road Point", type: "road" as const };
 
     setMeasurePoints(prev => {
+      // Prevent duplicate points (same coordinates as last point)
+      const lastPoint = prev[prev.length - 1];
+      if (lastPoint && Math.abs(lastPoint[0] - newPoint[0]) < 0.00001 && Math.abs(lastPoint[1] - newPoint[1]) < 0.00001) {
+        return prev; // Skip adding duplicate
+      }
       const newPoints = [...prev, newPoint];
       // Calculate segments
       if (newPoints.length >= 2) {
@@ -692,7 +713,13 @@ export default function MapPage() {
       return newPoints;
     });
 
-    setMeasurePointLabels(prev => [...prev, label]);
+    setMeasurePointLabels(prev => {
+      const lastLabel = prev[prev.length - 1];
+      if (lastLabel && lastLabel.name === label.name && lastLabel.type === label.type) {
+        return prev; // Skip adding duplicate label
+      }
+      return [...prev, label];
+    });
   };
 
   const finishMeasure = () => {
@@ -780,6 +807,8 @@ export default function MapPage() {
     }]);
 
     cancelMeasure();
+    setSuccessMessage(`Cable route saved successfully! (${cable.name})`);
+    setTimeout(() => setSuccessMessage(""), 3000);
     setIsSubmitting(false);
   };
 
@@ -787,6 +816,7 @@ export default function MapPage() {
     setShowMeasureSaveForm(false);
     setMeasureFormData(null);
     setError("");
+    setSuccessMessage("");
   };
 
   const handleSaveCableRoute = async (data: { cableId: string; coreNumber: number }) => {
@@ -1481,6 +1511,7 @@ export default function MapPage() {
                 <div className="flex-1 overflow-y-auto">
                   <MeasureSaveForm
                     measurePoints={measurePoints}
+                    measurePointLabels={measurePointLabels}
                     totalLength={totalMeasureLength}
                     cables={cables}
                     towers={towers}
@@ -1584,10 +1615,16 @@ export default function MapPage() {
           />
         )}
 
-        {/* Error toast */}
-        {error && (
-          <div className="fixed bottom-4 right-4 z-50 px-4 py-3 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 text-sm shadow-lg animate-slide-up sm:right-[360px] lg:right-[440px]">
-            {error}
+        {/* Error/Success toast */}
+        {(error || successMessage) && (
+          <div className="fixed bottom-4 right-4 z-50 px-4 py-3 rounded-lg border text-sm shadow-lg animate-slide-up sm:right-[360px] lg:right-[440px]"
+            style={{
+              backgroundColor: error ? "rgba(239, 68, 68, 0.2)" : "rgba(16, 185, 129, 0.2)",
+              borderColor: error ? "rgba(239, 68, 68, 0.3)" : "rgba(16, 185, 129, 0.3)",
+              color: error ? "#f87171" : "#34d399"
+            }}
+          >
+            {error || successMessage}
           </div>
         )}
       </div>
@@ -1947,6 +1984,7 @@ function DetailItem({ label, value }: { label: string; value: string }) {
 // Measure Save Form Component
 interface MeasureSaveFormProps {
   measurePoints: [number, number][];
+  measurePointLabels: { name: string; type: "tower" | "dp" | "road" }[];
   totalLength: number;
   cables: Cable[];
   towers: Tower[];
@@ -1956,7 +1994,7 @@ interface MeasureSaveFormProps {
   isLoading: boolean;
 }
 
-function MeasureSaveForm({ measurePoints, totalLength, cables, towers, dps, onSubmit, onCancel, isLoading }: MeasureSaveFormProps) {
+function MeasureSaveForm({ measurePoints, measurePointLabels, totalLength, cables, towers, dps, onSubmit, onCancel, isLoading }: MeasureSaveFormProps) {
   const [sourceType, setSourceType] = useState<"tower" | "dp">("tower");
   const [sourceId, setSourceId] = useState("");
   const [targetType, setTargetType] = useState<"tower" | "dp">("dp");
@@ -1965,6 +2003,39 @@ function MeasureSaveForm({ measurePoints, totalLength, cables, towers, dps, onSu
   const [coreNumber, setCoreNumber] = useState(1);
   const [franchise, setFranchise] = useState<"GTPL" | "RADINET">("GTPL");
   const [formError, setFormError] = useState("");
+  const [isAutoDetected, setIsAutoDetected] = useState(false);
+
+  // Auto-detect source (first tower) and target (last DP) from measured points
+  useEffect(() => {
+    if (measurePoints.length >= 2 && measurePointLabels.length === measurePoints.length && !isAutoDetected) {
+      // Find first tower point (source)
+      const firstTowerIndex = measurePointLabels.findIndex(l => l.type === "tower");
+      // Find last DP point (target)
+      const lastDpIndex = measurePointLabels.findLastIndex(l => l.type === "dp");
+
+      if (firstTowerIndex !== -1 && lastDpIndex !== -1 && firstTowerIndex < lastDpIndex) {
+        const sourcePoint = measurePoints[firstTowerIndex];
+        const targetPoint = measurePoints[lastDpIndex];
+
+        // Find matching tower/DP by coordinates
+        const sourceTower = towers.find(t =>
+          Math.abs(t.longitude - sourcePoint[0]) < 0.0001 && Math.abs(t.latitude - sourcePoint[1]) < 0.0001
+        );
+        const targetDp = dps.find(d =>
+          Math.abs(d.longitude - targetPoint[0]) < 0.0001 && Math.abs(d.latitude - targetPoint[1]) < 0.0001
+        );
+
+        if (sourceTower && targetDp && sourceTower.franchise === targetDp.franchise) {
+          setSourceType("tower");
+          setSourceId(sourceTower.id);
+          setTargetType("dp");
+          setTargetId(targetDp.id);
+          setFranchise(sourceTower.franchise);
+          setIsAutoDetected(true);
+        }
+      }
+    }
+  }, [measurePoints, measurePointLabels, towers, dps, isAutoDetected]);
 
   const sourceOptions = sourceType === "tower"
     ? towers.filter(t => t.franchise === franchise)
@@ -1983,14 +2054,16 @@ function MeasureSaveForm({ measurePoints, totalLength, cables, towers, dps, onSu
     : targetOptions as DP[];
 
   useEffect(() => {
-    if (sourceOptions.length > 0) setSourceId(sourceOptions[0].id);
-    if (targetOptions.length > 0) setTargetId(targetOptions[0].id);
+    if (!isAutoDetected) {
+      if (sourceOptions.length > 0) setSourceId(sourceOptions[0].id);
+      if (targetOptions.length > 0) setTargetId(targetOptions[0].id);
+    }
     if (filteredCables.length > 0) {
       setCableId(filteredCables[0].id);
       setCoreNumber(1);
     }
     setFormError("");
-  }, [franchise, sourceType, targetType, sourceOptions, targetOptions, filteredCables, typedSourceOptions, typedTargetOptions]);
+  }, [franchise, sourceType, targetType, sourceOptions, targetOptions, filteredCables, typedSourceOptions, typedTargetOptions, isAutoDetected]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -2105,25 +2178,31 @@ function MeasureSaveForm({ measurePoints, totalLength, cables, towers, dps, onSu
           <div className="flex gap-2 mb-2">
             <button
               type="button"
-              onClick={() => setSourceType("tower")}
+              onClick={() => !isAutoDetected && setSourceType("tower")}
+              disabled={isAutoDetected}
               className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                 sourceType === "tower"
                   ? "bg-blue-600 text-white"
+                  : isAutoDetected
+                  ? "bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed"
                   : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white"
               }`}
             >
-              Tower
+              Tower {isAutoDetected && sourceType === "tower" && <span className="ml-1 text-xs text-emerald-400">(auto)</span>}
             </button>
             <button
               type="button"
-              onClick={() => setSourceType("dp")}
+              onClick={() => !isAutoDetected && setSourceType("dp")}
+              disabled={isAutoDetected}
               className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                 sourceType === "dp"
                   ? "bg-blue-600 text-white"
+                  : isAutoDetected
+                  ? "bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed"
                   : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white"
               }`}
             >
-              DP
+              DP {isAutoDetected && sourceType === "dp" && <span className="ml-1 text-xs text-emerald-400">(auto)</span>}
             </button>
           </div>
           <select
@@ -2151,25 +2230,31 @@ function MeasureSaveForm({ measurePoints, totalLength, cables, towers, dps, onSu
           <div className="flex gap-2 mb-2">
             <button
               type="button"
-              onClick={() => setTargetType("tower")}
+              onClick={() => !isAutoDetected && setTargetType("tower")}
+              disabled={isAutoDetected}
               className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                 targetType === "tower"
                   ? "bg-blue-600 text-white"
+                  : isAutoDetected
+                  ? "bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed"
                   : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white"
               }`}
             >
-              Tower
+              Tower {isAutoDetected && targetType === "tower" && <span className="ml-1 text-xs text-emerald-400">(auto)</span>}
             </button>
             <button
               type="button"
-              onClick={() => setTargetType("dp")}
+              onClick={() => !isAutoDetected && setTargetType("dp")}
+              disabled={isAutoDetected}
               className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                 targetType === "dp"
                   ? "bg-blue-600 text-white"
+                  : isAutoDetected
+                  ? "bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed"
                   : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white"
               }`}
             >
-              DP
+              DP {isAutoDetected && targetType === "dp" && <span className="ml-1 text-xs text-emerald-400">(auto)</span>}
             </button>
           </div>
           <select
