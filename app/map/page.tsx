@@ -618,6 +618,10 @@ export default function MapPage() {
       }
       return [...prev, label];
     });
+    setMeasuring(true);
+    setSelectedDp(null);
+    setSelectedTower(null);
+    setSelectedRoute(null);
     setContextMenu(null);
   };
 
@@ -1171,7 +1175,7 @@ export default function MapPage() {
     <div className="h-screen flex bg-slate-950">
       {/* Add DP Button - Fixed circular + button, always visible for Owner at top-right */}
       {isOwner && (
-        <div className="fixed top-20 right-6 z-40 flex flex-col items-end gap-2" style={{ position: 'fixed', top: '80px', right: '24px', zIndex: 40 }}>
+        <div className="fixed top-20 right-6 z-[850] flex flex-col items-end gap-2" style={{ position: 'fixed', top: '80px', right: '24px', zIndex: 850 }}>
           <button
             onClick={startAddDp}
             disabled={settingTower || drawingCableRoute || measuring}
@@ -1244,7 +1248,7 @@ export default function MapPage() {
 
       {/* Measure tool side panel - Left side column (fixed, outside map container to prevent blinking) */}
       {measuring && isOwner && (
-        <div className="fixed inset-y-0 left-0 z-50 w-[340px] bg-slate-900 border-r border-slate-800 shadow-2xl shadow-black/50 flex flex-col animate-slide-in-right">
+        <div className="fixed top-16 bottom-0 left-0 z-[900] w-[340px] bg-slate-900 border-r border-slate-800 shadow-2xl shadow-black/50 flex flex-col animate-slide-in-right">
           {/* Header */}
           <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
             <div className="flex items-center gap-3">
@@ -1462,7 +1466,7 @@ export default function MapPage() {
 
         {/* Side Panel - Form / Detail / Route / Tower / Measure Save Form */}
         {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) && (
-          <div className="fixed top-16 bottom-0 right-0 z-50 w-[400px] sm:w-[440px] lg:w-[480px] animate-slide-in-right">
+          <div className="fixed top-16 bottom-0 right-0 z-[900] w-[400px] sm:w-[440px] lg:w-[480px] animate-slide-in-right">
             <div className="h-full flex flex-col bg-slate-900 border-l border-slate-800 shadow-2xl shadow-black/50">
               {/* Add/Edit DP Form */}
               {showForm && (
