@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/app/providers/AuthProvider";
+import { ThemeProvider } from "@/app/providers/ThemeProvider";
 import { Header } from "@/app/components/Header";
 
 export const metadata: Metadata = {
-  title: "Fiber DP Map - Balaji Telecom",
-  description: "Fiber DP Map for Balaji Telecom",
+  title: "Balaji Telecom — Fiber Map",
+  description: "Balaji Telecom Fiber Map",
 };
 
 export default function RootLayout({
@@ -14,12 +15,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="antialiased bg-slate-950 text-white min-h-screen flex flex-col">
-        <AuthProvider>
-          <Header />
-          <main className="flex-1 pt-16">{children}</main>
-        </AuthProvider>
+    <html lang="en" suppressHydrationWarning>
+      <body className="antialiased min-h-screen flex flex-col text-emerald-950 dark:text-emerald-50">
+        <ThemeProvider>
+          <AuthProvider>
+            <Header />
+            <main className="flex-1 pt-16 animate-page-in">{children}</main>
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

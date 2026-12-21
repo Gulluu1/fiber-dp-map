@@ -182,37 +182,34 @@ function createTowerIcon(franchise: "GTPL" | "RADINET", isSelected: boolean) {
 
 function createLabelIcon(dpNumber: string, franchise: "GTPL" | "RADINET", isSelected: boolean) {
   const colorDark = franchiseColorDark[franchise];
-  const size = isSelected ? 28 : 22;
-
-  const labelWidth = Math.max(dpNumber.length * 7.2 + 16, 140);
-  const labelHeight = 26;
-
-  const labelAnchorX = size / 2;
-  const labelAnchorY = -(labelHeight / 2 + 2);
+  const digits = dpNumber.replace(/\D/g, "");
+  const labelText = digits ? `DP ${digits}` : dpNumber;
+  const labelWidth = Math.round(labelText.length * 7.5 + 18);
+  const labelHeight = 24;
 
   return L.divIcon({
     className: "dp-label-marker",
     html: `
       <div style="
         white-space: nowrap;
-        background: rgba(15, 23, 42, 0.98);
+        background: rgba(20, 38, 26, 0.96);
         color: white;
-        padding: 4px 8px;
-        border-radius: 4px;
+        padding: 3px 8px;
+        border-radius: 6px;
         font-size: 12px;
         font-weight: 700;
         font-family: monospace;
         border: 2px solid ${colorDark};
-        box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        box-shadow: 0 2px 10px rgba(0,0,0,0.4);
         pointer-events: none;
         width: ${labelWidth}px;
         text-align: center;
       ">
-        ${dpNumber}
+        ${labelText}
       </div>
     `,
     iconSize: [labelWidth, labelHeight],
-    iconAnchor: [labelAnchorX, labelAnchorY],
+    iconAnchor: [labelWidth / 2, -16],
     popupAnchor: [0, 0],
   });
 }
@@ -224,7 +221,7 @@ function createDistanceLabel(text: string, franchise: "GTPL" | "RADINET") {
     className: "distance-label",
     html: `
       <div style="
-        background: rgba(15, 23, 42, 0.95);
+        background: rgba(20, 38, 26, 0.95);
         color: white;
         padding: 2px 6px;
         border-radius: 3px;
@@ -248,28 +245,24 @@ function createDistanceLabel(text: string, franchise: "GTPL" | "RADINET") {
 
 function createTowerLabelIcon(towerNumber: number, franchise: "GTPL" | "RADINET", isSelected: boolean) {
   const colorDark = franchiseColorDark[franchise];
-  const labelText = `Tower ${towerNumber} - ${franchise}`;
-  const labelWidth = Math.max(labelText.length * 7.2 + 16, 160);
-  const labelHeight = 26;
-  const size = isSelected ? 32 : 26;
-
-  const labelAnchorX = size / 2;
-  const labelAnchorY = -(labelHeight / 2 + 2);
+  const labelText = `Tower ${towerNumber}`;
+  const labelWidth = Math.round(labelText.length * 7.5 + 18);
+  const labelHeight = 24;
 
   return L.divIcon({
     className: "tower-label-marker",
     html: `
       <div style="
         white-space: nowrap;
-        background: rgba(15, 23, 42, 0.98);
+        background: rgba(20, 38, 26, 0.96);
         color: white;
-        padding: 4px 8px;
-        border-radius: 4px;
+        padding: 3px 8px;
+        border-radius: 6px;
         font-size: 12px;
         font-weight: 700;
         font-family: monospace;
         border: 2px solid ${colorDark};
-        box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        box-shadow: 0 2px 10px rgba(0,0,0,0.4);
         pointer-events: none;
         width: ${labelWidth}px;
         text-align: center;
@@ -278,7 +271,7 @@ function createTowerLabelIcon(towerNumber: number, franchise: "GTPL" | "RADINET"
       </div>
     `,
     iconSize: [labelWidth, labelHeight],
-    iconAnchor: [labelAnchorX, labelAnchorY],
+    iconAnchor: [labelWidth / 2, -18],
     popupAnchor: [0, 0],
   });
 }
@@ -502,7 +495,11 @@ export function Map({
 
       if (pinMarker) {
         pinMarker.setLatLng(markerData.position as L.LatLngExpression);
-        pinMarker.setIcon(pinIcon);
+        const pinKey = `pin-${markerData.franchise}-${isSelected}`;
+        if ((pinMarker as unknown as { __iconKey?: string }).__iconKey !== pinKey) {
+          pinMarker.setIcon(pinIcon);
+          (pinMarker as unknown as { __iconKey?: string }).__iconKey = pinKey;
+        }
       } else {
         pinMarker = L.marker(markerData.position as L.LatLngExpression, { icon: pinIcon })
           .addTo(mapRef.current!)
@@ -520,7 +517,11 @@ export function Map({
 
       if (labelMarker) {
         labelMarker.setLatLng(markerData.position as L.LatLngExpression);
-        labelMarker.setIcon(labelIcon);
+        const labelKey = `label-${markerData.dp_number}-${markerData.franchise}-${isSelected}`;
+        if ((labelMarker as unknown as { __iconKey?: string }).__iconKey !== labelKey) {
+          labelMarker.setIcon(labelIcon);
+          (labelMarker as unknown as { __iconKey?: string }).__iconKey = labelKey;
+        }
       } else {
         labelMarker = L.marker(markerData.position as L.LatLngExpression, {
           icon: labelIcon,
@@ -566,7 +567,11 @@ export function Map({
 
       if (marker) {
         marker.setLatLng(tower.position as L.LatLngExpression);
-        marker.setIcon(icon);
+        const towerKey = `tower-${tower.franchise}-${isSelected}`;
+        if ((marker as unknown as { __iconKey?: string }).__iconKey !== towerKey) {
+          marker.setIcon(icon);
+          (marker as unknown as { __iconKey?: string }).__iconKey = towerKey;
+        }
       } else {
         marker = L.marker(tower.position as L.LatLngExpression, { icon })
           .addTo(mapRef.current!)
@@ -585,7 +590,11 @@ export function Map({
 
       if (labelMarker) {
         labelMarker.setLatLng(tower.position as L.LatLngExpression);
-        labelMarker.setIcon(labelIcon);
+        const towerLabelKey = `towerlabel-${tower.towerNumber}-${tower.franchise}-${isSelected}`;
+        if ((labelMarker as unknown as { __iconKey?: string }).__iconKey !== towerLabelKey) {
+          labelMarker.setIcon(labelIcon);
+          (labelMarker as unknown as { __iconKey?: string }).__iconKey = towerLabelKey;
+        }
       } else {
         labelMarker = L.marker(tower.position as L.LatLngExpression, {
           icon: labelIcon,

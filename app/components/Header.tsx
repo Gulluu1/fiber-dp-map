@@ -1,6 +1,8 @@
 "use client";
 
 import { useAuth } from "@/app/providers/AuthProvider";
+import { ThemeSwitch } from "@/app/providers/ThemeProvider";
+import { Logo } from "@/app/components/Logo";
 import Link from "next/link";
 
 export function Header() {
@@ -11,51 +13,61 @@ export function Header() {
   }
 
   return (
-    <header className="border-b border-slate-800 bg-slate-900/95 backdrop-blur-sm fixed top-0 left-0 right-0 z-50 h-16">
+    <header className="fixed top-0 left-0 right-0 z-50 h-16 border-b border-emerald-900/10 bg-white/70 backdrop-blur-md dark:border-white/10 dark:bg-emerald-950/80">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-full">
-        <div className="flex h-full items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="text-xl font-bold text-white">
-              Fiber DP Map
-            </Link>
-            <span className="hidden sm:block text-slate-500">|</span>
-            <span className="text-sm font-medium text-slate-300">Balaji Telecom</span>
-          </div>
+        <div className="flex h-full items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="flex items-center gap-2 text-emerald-900 dark:text-emerald-50"
+          >
+            <span className="animate-logo-pop inline-flex">
+              <Logo size={38} />
+            </span>
+            <span className="leading-tight">
+              <span className="block text-lg font-extrabold tracking-tight">
+                Balaji Telecom
+              </span>
+              <span className="block text-[11px] font-medium opacity-60">
+                Fiber Map
+              </span>
+            </span>
+          </Link>
 
-          <div className="flex items-center gap-4">
-            {/* Navigation Links */}
-            <nav className="hidden md:flex items-center gap-6">
+          <div className="flex items-center gap-3">
+            <nav className="hidden md:flex items-center gap-5">
               <Link
                 href="/dashboard"
-                className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+                className="text-sm font-semibold text-emerald-900/80 hover:text-emerald-700 dark:text-emerald-100/80 dark:hover:text-white"
               >
                 Dashboard
               </Link>
               <Link
                 href="/map"
-                className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+                className="text-sm font-semibold text-emerald-900/80 hover:text-emerald-700 dark:text-emerald-100/80 dark:hover:text-white"
               >
                 Map
               </Link>
               <Link
                 href="/cables"
-                className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+                className="text-sm font-semibold text-emerald-900/80 hover:text-emerald-700 dark:text-emerald-100/80 dark:hover:text-white"
               >
                 Cables
               </Link>
               <Link
                 href="/dps"
-                className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+                className="text-sm font-semibold text-emerald-900/80 hover:text-emerald-700 dark:text-emerald-100/80 dark:hover:text-white"
               >
                 DPs
               </Link>
             </nav>
 
+            <ThemeSwitch />
+
             <span
-              className={`px-3 py-1 rounded-full text-xs font-semibold ${
+              className={`hidden sm:inline-block px-3 py-1 rounded-full text-xs font-bold ${
                 role === "owner"
-                  ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                  : "bg-blue-500/20 text-blue-400 border border-blue-500/30"
+                  ? "bg-orange-500/20 text-orange-700 border border-orange-500/40 dark:text-orange-300"
+                  : "bg-emerald-600/15 text-emerald-800 border border-emerald-600/30 dark:text-emerald-200"
               }`}
             >
               {role === "owner" ? "Owner" : "Engineer"}
@@ -63,7 +75,7 @@ export function Header() {
 
             <button
               onClick={logout}
-              className="rounded-lg px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              className="rounded-full px-4 py-2 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-900/10 dark:text-emerald-50 dark:hover:bg-white/10"
             >
               Logout
             </button>
