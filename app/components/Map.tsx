@@ -1056,7 +1056,7 @@ export function Map({
     >
       {hoveredMarker && tooltipPosition && (
         <div
-          className="absolute z-40 pointer-events-none"
+          className="absolute z-[800] pointer-events-none"
           style={{
             left: tooltipPosition.x + 20,
             top: tooltipPosition.y - 60,
@@ -1102,7 +1102,7 @@ export function Map({
 
       {hoveredTower && tooltipPosition && (
         <div
-          className="absolute z-40 pointer-events-none"
+          className="absolute z-[800] pointer-events-none"
           style={{
             left: tooltipPosition.x + 20,
             top: tooltipPosition.y - 60,
@@ -1132,7 +1132,7 @@ export function Map({
 
       {hoveredRoute && tooltipPosition && (
         <div
-          className="absolute z-40 pointer-events-none"
+          className="absolute z-[800] pointer-events-none"
           style={{
             left: tooltipPosition.x + 20,
             top: tooltipPosition.y - 60,
