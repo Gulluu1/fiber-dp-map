@@ -1138,6 +1138,9 @@ export default function MapPage() {
     cable: dp.cable?.name || "Unknown",
     input_core_no: dp.input_core_no,
     power_dbm: dp.power_dbm,
+    cableMeters:
+      cableRoutes.find((r) => r.target_id === dp.id)?.length_meters ?? null,
+    outputs: dp.outputs ?? [],
     onClick: (e: L.LeafletMouseEvent) => selectDp(dp, e),
   }));
 
@@ -1168,7 +1171,7 @@ export default function MapPage() {
     <div className="h-screen flex bg-slate-950">
       {/* Add DP Button - Fixed circular + button, always visible for Owner at top-right */}
       {isOwner && (
-        <div className="fixed top-20 right-6 z-[9999] flex flex-col items-end gap-2" style={{ position: 'fixed', top: '80px', right: '24px', zIndex: 9999 }}>
+        <div className="fixed top-20 right-6 z-40 flex flex-col items-end gap-2" style={{ position: 'fixed', top: '80px', right: '24px', zIndex: 40 }}>
           <button
             onClick={startAddDp}
             disabled={settingTower || drawingCableRoute || measuring}

@@ -17,6 +17,8 @@ interface MapProps {
     cable: string;
     input_core_no: number;
     power_dbm: number;
+    cableMeters: number | null;
+    outputs: Array<{ output_no: number; colour: string; power_dbm: number }>;
     onClick: (e: L.LeafletMouseEvent) => void;
   }>;
   selectedMarkerId: string | null;
@@ -1078,6 +1080,22 @@ export function Map({
             <p className="text-xs text-slate-300">
               <span className="font-medium">Power:</span> {hoveredMarker.power_dbm} dBm
             </p>
+            {hoveredMarker.cableMeters !== null && (
+              <p className="text-xs text-slate-300">
+                <span className="font-medium">Cable Length:</span> {Math.round(hoveredMarker.cableMeters)} m
+              </p>
+            )}
+            <p className="text-xs text-slate-300">
+              <span className="font-medium">Splitter:</span>{" "}
+              {hoveredMarker.outputs.length > 0
+                ? `1x${hoveredMarker.outputs.length}`
+                : "Nahi laga"}
+            </p>
+            {hoveredMarker.outputs.map((o) => (
+              <p key={o.output_no} className="text-xs text-slate-300">
+                Output {o.output_no} · {o.colour} · {o.power_dbm} dBm
+              </p>
+            ))}
           </div>
         </div>
       )}
