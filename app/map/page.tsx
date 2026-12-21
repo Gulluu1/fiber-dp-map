@@ -1459,7 +1459,7 @@ export default function MapPage() {
 
         {/* Side Panel - Form / Detail / Route / Tower / Measure Save Form */}
         {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) && (
-          <div className="fixed inset-y-0 right-0 z-50 w-[400px] sm:w-[440px] lg:w-[480px] animate-slide-in-right">
+          <div className="fixed top-16 bottom-0 right-0 z-50 w-[400px] sm:w-[440px] lg:w-[480px] animate-slide-in-right">
             <div className="h-full flex flex-col bg-slate-900 border-l border-slate-800 shadow-2xl shadow-black/50">
               {/* Add/Edit DP Form */}
               {showForm && (
