@@ -13,7 +13,7 @@ export function Header() {
   }
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 h-16 border-b border-emerald-900/10 bg-white/70 backdrop-blur-md dark:border-white/10 dark:bg-emerald-950/80">
+    <header className="fixed top-0 left-0 right-0 z-[950] h-16 border-b border-emerald-900/10 bg-white/70 backdrop-blur-md dark:border-white/10 dark:bg-emerald-950/80">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-full">
         <div className="flex h-full items-center justify-between gap-3">
           <Link
