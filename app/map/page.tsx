@@ -1179,7 +1179,7 @@ export default function MapPage() {
           <button
             onClick={startAddDp}
             disabled={settingTower || drawingCableRoute || measuring}
-            className="w-14 h-14 rounded-full bg-blue-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-blue-600/50 transition-all hover:bg-blue-500 hover:shadow-2xl hover:shadow-blue-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-blue-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-blue-600/50 transition-all hover:bg-blue-500 hover:shadow-2xl hover:shadow-blue-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
             aria-label={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
             aria-pressed={addingMarker}
@@ -1195,7 +1195,7 @@ export default function MapPage() {
           <button
             onClick={startSetTower}
             disabled={addingMarker || drawingCableRoute || measuring}
-            className="w-14 h-14 rounded-full bg-amber-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-amber-600/50 transition-all hover:bg-amber-500 hover:shadow-2xl hover:shadow-amber-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-amber-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-amber-600/50 transition-all hover:bg-amber-500 hover:shadow-2xl hover:shadow-amber-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
             aria-label={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
             aria-pressed={settingTower}
@@ -1212,7 +1212,7 @@ export default function MapPage() {
           <button
             onClick={startDrawCableRoute}
             disabled={addingMarker || settingTower || measuring}
-            className="w-14 h-14 rounded-full bg-emerald-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-emerald-600/50 transition-all hover:bg-emerald-500 hover:shadow-2xl hover:shadow-emerald-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-emerald-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-emerald-600/50 transition-all hover:bg-emerald-500 hover:shadow-2xl hover:shadow-emerald-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
             aria-label={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
             aria-pressed={drawingCableRoute}
@@ -1228,7 +1228,7 @@ export default function MapPage() {
           <button
             onClick={startMeasure}
             disabled={addingMarker || settingTower || drawingCableRoute}
-            className="w-14 h-14 rounded-full bg-violet-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-violet-600/50 transition-all hover:bg-violet-500 hover:shadow-2xl hover:shadow-violet-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-violet-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-violet-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-violet-600/50 transition-all hover:bg-violet-500 hover:shadow-2xl hover:shadow-violet-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-violet-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={measuring ? "Cancel measuring" : "Measure Distance"}
             aria-label={measuring ? "Cancel measuring" : "Measure Distance"}
             aria-pressed={measuring}
@@ -1248,7 +1248,7 @@ export default function MapPage() {
 
       {/* Measure tool side panel - Left side column (fixed, outside map container to prevent blinking) */}
       {measuring && isOwner && (
-        <div className="fixed top-16 bottom-0 left-0 z-[900] w-[340px] bg-slate-900 border-r border-slate-800 shadow-2xl shadow-black/50 flex flex-col animate-slide-in-right">
+        <div className="fixed z-[900] bg-slate-900 border-slate-800 shadow-2xl shadow-black/50 flex flex-col animate-slide-in-right inset-x-0 bottom-0 max-h-[55vh] rounded-t-3xl border-t sm:inset-x-auto sm:left-0 sm:top-16 sm:bottom-0 sm:max-h-none sm:w-[340px] sm:rounded-none sm:border-r sm:border-t-0">
           {/* Header */}
           <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
             <div className="flex items-center gap-3">
@@ -1466,7 +1466,7 @@ export default function MapPage() {
 
         {/* Side Panel - Form / Detail / Route / Tower / Measure Save Form */}
         {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) && (
-          <div className="fixed top-16 bottom-0 right-0 z-[900] w-[400px] sm:w-[440px] lg:w-[480px] animate-slide-in-right">
+          <div className="fixed z-[900] animate-slide-in-right inset-x-0 bottom-0 max-h-[60vh] overflow-y-auto rounded-t-3xl sm:inset-x-auto sm:top-16 sm:bottom-0 sm:right-0 sm:max-h-none sm:w-[440px] lg:w-[480px] sm:rounded-none">
             <div className="h-full flex flex-col bg-slate-900 border-l border-slate-800 shadow-2xl shadow-black/50">
               {/* Add/Edit DP Form */}
               {showForm && (
