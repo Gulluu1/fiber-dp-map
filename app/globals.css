@@ -116,6 +116,6 @@ button:active { transform: scale(0.97); }
 }
 
 /* Map panel shift */
-.map-with-panel { margin-right: 400px; }
+.map-with-panel { margin-right: 0; } /* mobile: panel neeche, map side mein nahi dhakelna */
 @media (min-width: 640px) { .map-with-panel { margin-right: 440px; } }
 @media (min-width: 1024px) { .map-with-panel { margin-right: 480px; } }
