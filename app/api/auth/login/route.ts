@@ -1,10 +1,17 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+import { createHmac } from "crypto";
 
 export async function POST(request: NextRequest) {
   try {
-    const { username, password } = await request.json();
+    const { username, password, captcha, captchaToken } = await request.json();
 
+    const secret = process.env.SUPABASE_SERVICE_ROLE_KEY || "captcha";
+    const [expStr, sig] = String(captchaToken || "").split(".");
+    const expected = createHmac("sha256", secret).update(`${String(captcha || "").toUpperCase()}.${expStr}`).digest("hex");
+    if (!captcha || !expStr || Number(expStr) < Date.now() || sig !== expected) {
+      return NextResponse.json({ error: "Captcha galat hai" }, { status: 400 });
+    }
     if (!username || !password) {
       return NextResponse.json(
         { error: "Username and password are required" },

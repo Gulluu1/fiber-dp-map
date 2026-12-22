@@ -14,7 +14,7 @@ type Role = "owner" | "engineer" | null;
 
 interface AuthContextType {
   role: Role;
-  login: (password: string) => Promise<boolean>;
+  login: (password: string, captcha: string, captchaToken: string) => Promise<boolean>;
   logout: () => void;
   isLoading: boolean;
 }
@@ -73,12 +73,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 
-  const login = async (password: string): Promise<boolean> => {
+  const login = async (password: string, captcha: string, captchaToken: string): Promise<boolean> => {
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: USERNAME, password }),
+        body: JSON.stringify({ username: USERNAME, password, captcha, captchaToken }),
       });
 
       const data = await res.json();

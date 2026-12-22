@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ThemeSwitch } from "@/app/providers/ThemeProvider";
@@ -14,6 +14,19 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [captchaCode, setCaptchaCode] = useState("");
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaInput, setCaptchaInput] = useState("");
+  const loadCaptcha = async () => {
+    try {
+      const res = await fetch("/api/auth/captcha");
+      const data = await res.json();
+      setCaptchaCode(data.code || "");
+      setCaptchaToken(data.token || "");
+      setCaptchaInput("");
+    } catch { setCaptchaCode(""); }
+  };
+  useEffect(() => { loadCaptcha(); }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,12 +34,12 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      const success = await login(password);
+      const success = await login(password, captchaInput, captchaToken);
       if (success) {
         router.push("/dashboard");
         router.refresh();
       } else {
-        setError("Galat password");
+        setError("Galat password ya captcha"); loadCaptcha();
       }
     } catch {
       setError("Galat password");
@@ -175,6 +188,16 @@ export default function LoginPage() {
                   </svg>
                 )}
               </button>
+            </div>
+          </div>
+
+
+          <div>
+            <label htmlFor="captcha" className="mb-2 block text-sm font-semibold text-emerald-900 dark:text-emerald-100">Captcha Code</label>
+            <div className="flex items-center gap-3">
+              <span className="select-none rounded-xl bg-emerald-900 px-4 py-3 font-mono text-lg font-bold tracking-[0.3em] text-white line-through decoration-orange-400 decoration-2">{captchaCode || "....."}</span>
+              <button type="button" onClick={loadCaptcha} aria-label="Naya captcha" className="rounded-full px-3 py-2 text-lg font-bold text-emerald-900 hover:bg-emerald-900/10 dark:text-emerald-50">↻</button>
+              <input id="captcha" type="text" value={captchaInput} onChange={(e) => setCaptchaInput(e.target.value.toUpperCase())} placeholder="Code likho" autoComplete="off" required className="w-full rounded-xl border border-emerald-900/20 bg-white/80 px-4 py-3 font-mono uppercase tracking-widest text-emerald-950 outline-none focus:border-emerald-600 dark:bg-white/10 dark:text-emerald-50" />
             </div>
           </div>
 
