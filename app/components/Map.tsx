@@ -871,6 +871,7 @@ export function Map({
             icon: L.divIcon({
               className: "measure-point-label",
               html: `
+                <style>.measure-point-label,.measure-total-label,.measure-segment-label{background:transparent!important;border:none!important;overflow:visible!important;text-align:center}</style>
                 <div style="
                   background: rgba(15, 23, 42, 0.95);
                   color: white;
@@ -882,16 +883,15 @@ export function Map({
                   box-shadow: 0 2px 8px rgba(0,0,0,0.5);
                   pointer-events: none;
                   white-space: nowrap;
-                  transform: translateX(-50%) translateY(-100%);
+                  display: inline-block;
                   border: 2px solid ${labelColor};
-                  margin-top: -35px;
                 ">
                   <span style="color: ${labelColor}; margin-right: 4px;">${typeIcon}</span>
                   ${pointNumber} - ${pointLabel.name} (${pointLabel.type.toUpperCase()})
                 </div>
               `,
-              iconSize: [1, 1],
-              iconAnchor: [0, 0],
+              iconSize: [320, 30],
+              iconAnchor: [160, 30],
             }),
             interactive: false,
           }).addTo(mapRef.current!);
@@ -965,14 +965,14 @@ export function Map({
                 box-shadow: 0 4px 12px rgba(168, 85, 247, 0.5);
                 pointer-events: none;
                 white-space: nowrap;
-                transform: translateX(-50%) translateY(-120%);
+                display: inline-block; text-align: center;
                 border: 2px solid white;
               ">
                 Total: ${totalMeasureLength.toLocaleString()} m
               </div>
             `,
-            iconSize: [1, 1],
-            iconAnchor: [0, 0],
+            iconSize: [220, 36],
+            iconAnchor: [110, 36],
           }),
           interactive: false,
         }).addTo(mapRef.current!);
