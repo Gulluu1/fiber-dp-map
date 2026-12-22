@@ -84,11 +84,11 @@ export function Header() {
         </div>
       </div>
     </header>
-      <nav className="fixed bottom-0 left-0 right-0 z-[950] flex justify-around border-t border-emerald-900/10 bg-white/90 py-2.5 text-xs font-bold text-emerald-900 backdrop-blur-md dark:border-white/10 dark:bg-emerald-950/90 dark:text-emerald-50 md:hidden">
-        <Link href="/dashboard">Dashboard</Link>
-        <Link href="/map">Map</Link>
-        <Link href="/cables">Cables</Link>
-        <Link href="/dps">DPs</Link>
+      <nav className="fixed bottom-0 left-0 right-0 z-[950] flex justify-around border-t border-emerald-900/10 bg-white/95 px-2 pb-3 pt-2 text-[13px] font-bold text-emerald-900 shadow-[0_-6px_24px_rgba(0,0,0,0.12)] backdrop-blur-md dark:border-white/10 dark:bg-emerald-950/95 dark:text-emerald-50 md:hidden">
+        <Link href="/dashboard" className="flex flex-col items-center gap-1 px-3"><span className="text-2xl leading-none">▦</span>Dashboard</Link>
+        <Link href="/map" className="flex flex-col items-center gap-1 px-3"><span className="text-2xl leading-none">◎</span>Map</Link>
+        <Link href="/cables" className="flex flex-col items-center gap-1 px-3"><span className="text-2xl leading-none">〰</span>Cables</Link>
+        <Link href="/dps" className="flex flex-col items-center gap-1 px-3"><span className="text-2xl leading-none">●</span>DPs</Link>
       </nav>
     </>
   );
