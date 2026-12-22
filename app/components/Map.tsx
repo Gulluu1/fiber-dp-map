@@ -913,7 +913,7 @@ export function Map({
             // Estimate label width: ~7px per char + padding
             const estimatedWidth = labelText.length * 7 + 16;
 
-            const label = L.marker([midLat, midLng], {
+            const label = L.marker([midLat, midLng], { zIndexOffset: 1000,
               icon: L.divIcon({
                 className: "measure-segment-label",
                 html: `
