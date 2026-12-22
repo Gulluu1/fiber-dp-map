@@ -181,10 +181,10 @@ export default function MapPage() {
   const fetchData = useCallback(async () => {
     try {
       const [dpsRes, cablesRes, towersRes, routesRes] = await Promise.all([
-        fetch("/api/dps"),
-        fetch("/api/cables"),
-        fetch("/api/towers"),
-        fetch("/api/cable-routes"),
+        fetch("/api/dps", { headers: { "x-user-role": role || "" } }),
+        fetch("/api/cables", { headers: { "x-user-role": role || "" } }),
+        fetch("/api/towers", { headers: { "x-user-role": role || "" } }),
+        fetch("/api/cable-routes", { headers: { "x-user-role": role || "" } }),
       ]);
 
       const dpsData = await dpsRes.json();
@@ -207,7 +207,7 @@ export default function MapPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [cables]);
+  }, [cables, role]);
 
   useEffect(() => {
     if (!authLoading) {
