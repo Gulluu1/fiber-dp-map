@@ -13,6 +13,7 @@ export function Header() {
   }
 
   return (
+    <>
     <header className="fixed top-0 left-0 right-0 z-[950] h-16 border-b border-emerald-900/10 bg-white/70 backdrop-blur-md dark:border-white/10 dark:bg-emerald-950/80">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-full">
         <div className="flex h-full items-center justify-between gap-3">
@@ -24,7 +25,7 @@ export function Header() {
               <Logo size={38} />
             </span>
             <span className="leading-tight">
-              <span className="block text-lg font-extrabold tracking-tight">
+              <span className="block text-base sm:text-lg font-extrabold tracking-tight whitespace-nowrap">
                 Balaji Telecom
               </span>
               <span className="block text-[11px] font-medium opacity-60">
@@ -75,19 +76,20 @@ export function Header() {
 
             <button
               onClick={logout}
-              className="rounded-full px-4 py-2 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-900/10 dark:text-emerald-50 dark:hover:bg-white/10"
+              className="rounded-full px-2.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap text-emerald-900 transition hover:bg-emerald-900/10 dark:text-emerald-50 dark:hover:bg-white/10"
             >
               Logout
             </button>
           </div>
         </div>
       </div>
+    </header>
       <nav className="fixed bottom-0 left-0 right-0 z-[950] flex justify-around border-t border-emerald-900/10 bg-white/90 py-2.5 text-xs font-bold text-emerald-900 backdrop-blur-md dark:border-white/10 dark:bg-emerald-950/90 dark:text-emerald-50 md:hidden">
         <Link href="/dashboard">Dashboard</Link>
         <Link href="/map">Map</Link>
         <Link href="/cables">Cables</Link>
         <Link href="/dps">DPs</Link>
       </nav>
-    </header>
+    </>
   );
 }
