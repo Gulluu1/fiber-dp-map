@@ -139,7 +139,6 @@ export async function POST(request: NextRequest) {
         .from("tower_points")
         .select("id")
         .eq("id", source_id)
-        .eq("franchise", franchise)
         .single();
       if (!tower) {
         return NextResponse.json({ error: "Source tower not found" }, { status: 404 });
