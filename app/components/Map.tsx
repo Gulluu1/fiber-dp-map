@@ -234,7 +234,7 @@ function createDistanceLabel(text: string, franchise: "GTPL" | "RADINET") {
         box-shadow: 0 1px 4px rgba(0,0,0,0.4);
         pointer-events: none;
         white-space: nowrap;
-        transform: translateX(-50%);
+        transform: translate(-50%, -140%);
       ">
         ${text}
       </div>
@@ -337,6 +337,7 @@ export function Map({
   const onRemoveRoutePointRef = useRef(onRemoveRoutePoint);
   const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
   const [hoveredRouteId, setHoveredRouteId] = useState<string | null>(null);
+  const [mapReady, setMapReady] = useState(false);
 
   // Keep refs updated with latest props
   useEffect(() => { onClickRef.current = onClick; }, [onClick]);
@@ -393,6 +394,7 @@ export function Map({
     }).addTo(map);
 
     mapRef.current = map;
+    setMapReady(true);
 
     // Test-only: expose map on window for Playwright tests (dev mode)
     if (process.env.NODE_ENV === 'development') {
@@ -665,7 +667,7 @@ export function Map({
           label.setLatLng(midPoint);
           label.setIcon(createDistanceLabel(distanceText, route.franchise));
         } else {
-          label = L.marker(midPoint, {
+          label = L.marker(midPoint, { zIndexOffset: 1000,
             icon: createDistanceLabel(distanceText, route.franchise),
             interactive: false,
           }).addTo(mapRef.current!);
@@ -673,7 +675,7 @@ export function Map({
         }
       }
     }
-  }, [cableRoutes]);
+  }, [cableRoutes, mapReady]);
 
   // Route point markers for editing (draggable points)
   useEffect(() => {
