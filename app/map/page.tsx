@@ -179,6 +179,7 @@ export default function MapPage() {
   };
 
   const fetchData = useCallback(async () => {
+    if (!role) return;
     try {
       const [dpsRes, cablesRes, towersRes, routesRes] = await Promise.all([
         fetch("/api/dps", { headers: { "x-user-role": role || "" } }),
