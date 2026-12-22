@@ -2032,12 +2032,12 @@ function MeasureSaveForm({ measurePoints, measurePointLabels, totalLength, cable
           Math.abs(d.longitude - targetPoint[0]) < 0.0001 && Math.abs(d.latitude - targetPoint[1]) < 0.0001
         );
 
-        if (sourceTower && targetDp && sourceTower.franchise === targetDp.franchise) {
+        if (sourceTower && targetDp) {
           setSourceType("tower");
           setSourceId(sourceTower.id);
           setTargetType("dp");
           setTargetId(targetDp.id);
-          setFranchise(sourceTower.franchise);
+          setFranchise(targetDp.franchise);
           setIsAutoDetected(true);
         }
       }
@@ -2045,10 +2045,10 @@ function MeasureSaveForm({ measurePoints, measurePointLabels, totalLength, cable
   }, [measurePoints, measurePointLabels, towers, dps, isAutoDetected]);
 
   const sourceOptions = sourceType === "tower"
-    ? towers.filter(t => t.franchise === franchise)
+    ? towers
     : dps.filter(d => d.franchise === franchise);
   const targetOptions = targetType === "tower"
-    ? towers.filter(t => t.franchise === franchise)
+    ? towers
     : dps.filter(d => d.franchise === franchise);
   const filteredCables = cables.filter(c => c.franchise === franchise);
 
