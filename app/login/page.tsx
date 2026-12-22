@@ -1,166 +1,248 @@
 "use client";
 
 import { useState } from "react";
-import { useAuth } from "@/app/providers/AuthProvider";
-import { ThemeSwitch } from "@/app/providers/ThemeProvider";
-import { Logo } from "@/app/components/Logo";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Logo } from "@/app/components/Logo";
 
-export default function LoginPage() {
-  const { login, isLoading: authLoading } = useAuth();
+export default function ForgotPasswordPage() {
   const router = useRouter();
-  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<"owner" | "engineer">("owner");
+  const [username, setUsername] = useState("Balajitelecom");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setSuccess("");
+
+    if (!phoneNumber.trim()) {
+      setError("Phone number is required");
+      return;
+    }
+
+    if (!newPassword) {
+      setError("New password is required");
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      setError("Password must be at least 6 characters");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match");
+      return;
+    }
+
     setIsLoading(true);
 
-    const success = await login(password);
-    if (success) {
-      router.push("/");
-      router.refresh();
-    } else {
-      setError("Galat password");
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          role,
+          username,
+          phone_number: phoneNumber.trim(),
+          new_password: newPassword,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Failed to reset password");
+        setIsLoading(false);
+        return;
+      }
+
+      setSuccess("Password updated successfully! Redirecting to login...");
+      setTimeout(() => {
+        router.push("/login");
+        router.refresh();
+      }, 2000);
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
-  if (authLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center px-6 py-16">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-emerald-700"></div>
-      </div>
-    );
-  }
-
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-6 py-16">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-16 top-1/3 h-56 w-56 rounded-full opacity-90"
-        style={{
-          background:
-            "radial-gradient(circle at 35% 30%, #ffd9c4, #f4a582 70%)",
-        }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute bottom-[-40px] left-[18%] h-44 w-44 rounded-full opacity-90"
-        style={{
-          background:
-            "radial-gradient(circle at 35% 30%, #ffd9c4, #ef9270 70%)",
-        }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-14 -top-16 h-52 w-52 rounded-full opacity-80"
-        style={{
-          background:
-            "radial-gradient(circle at 35% 30%, #f2f7ee, #b9cdb2 75%)",
-        }}
-      />
-
-      <div className="absolute right-4 top-4 z-10">
-        <ThemeSwitch />
-      </div>
-
-      <div className="animate-page-in relative w-full max-w-md rounded-[22px] border border-white/80 bg-white/55 px-8 py-10 text-center shadow-[0_18px_44px_rgba(60,90,50,0.22)] backdrop-blur-xl dark:border-white/15 dark:bg-white/[0.07] dark:shadow-[0_18px_44px_rgba(0,0,0,0.45)]">
-        <div className="animate-logo-pop mx-auto mb-1 flex justify-center text-emerald-900 dark:text-emerald-100">
-          <Logo size={84} />
+    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-6 py-16">
+      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 px-8 py-12 shadow-2xl shadow-black/20">
+        <div className="text-center mb-8">
+          <div className="animate-logo-pop mx-auto mb-1 flex justify-center text-emerald-900 dark:text-emerald-100">
+            <Logo size={72} />
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-white">
+            Balaji Telecom
+          </h1>
+          <p className="text-slate-400 mt-1">Fiber Map — Reset Password</p>
         </div>
-        <h1 className="text-[26px] font-extrabold tracking-tight text-emerald-950 dark:text-emerald-50">
-          Balaji Telecom
-        </h1>
-        <p className="mb-8 text-sm text-emerald-900/60 dark:text-emerald-100/60">
-          Fiber Map · Login karo
-        </p>
 
-        <form onSubmit={handleSubmit} className="space-y-5 text-left">
+        <form onSubmit={handleSubmit} className="space-y-6">
           <div>
-            <label
-              htmlFor="username"
-              className="mb-1 block text-sm font-semibold text-emerald-950 dark:text-emerald-50"
-            >
+            <label className="block text-sm font-medium text-slate-300 mb-2">
+              Role
+            </label>
+            <div className="flex gap-4">
+              {["owner", "engineer"].map((r) => (
+                <label
+                  key={r}
+                  className={`flex-1 flex items-center justify-center gap-2 rounded-lg border-2 px-4 py-3 cursor-pointer transition-all ${
+                    role === r
+                      ? "border-blue-500 bg-blue-500/10 text-blue-400"
+                      : "border-slate-700 text-slate-300 hover:border-slate-600"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="role"
+                    value={r}
+                    checked={role === r}
+                    onChange={() => setRole(r as "owner" | "engineer")}
+                    className="sr-only"
+                  />
+                  <span className="font-medium capitalize">{r}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="username" className="block text-sm font-medium text-slate-300 mb-1">
               Username
             </label>
             <input
               id="username"
               type="text"
-              value="Balajitelecom"
+              value={username}
               readOnly
-              className="w-full rounded-xl border border-white/90 bg-white/75 px-4 py-3 text-emerald-950 outline-none dark:border-white/15 dark:bg-white/10 dark:text-emerald-50"
+              className="w-full rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 pr-12 text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="password"
-              className="mb-1 block text-sm font-semibold text-emerald-950 dark:text-emerald-50"
-            >
-              Password
+            <label htmlFor="phoneNumber" className="block text-sm font-medium text-slate-300 mb-1">
+              Phone Number
+            </label>
+            <input
+              id="phoneNumber"
+              type="tel"
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
+              className="w-full rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 pr-12 text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              placeholder="Enter registered phone number"
+              autoComplete="tel"
+              required
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              {role === "owner"
+                ? "Enter Owner's registered phone number"
+                : "Enter Engineer's registered phone number"}
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="newPassword" className="block text-sm font-medium text-slate-300 mb-1">
+              New Password
             </label>
             <div className="relative">
-              <input
-                id="password"
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-white/90 bg-white/75 px-4 py-3 pr-12 text-emerald-950 outline-none placeholder:text-emerald-900/40 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/30 dark:border-white/15 dark:bg-white/10 dark:text-emerald-50 dark:placeholder:text-emerald-100/40"
-                placeholder="Password daalo"
-                disabled={isLoading}
-                autoComplete="current-password"
-              />
+            <input
+              id="newPassword"
+              type={showNew ? "text" : "password"}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              placeholder="Enter new password (min 6 characters)"
+              autoComplete="new-password"
+              required
+              minLength={6}
+            />
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-900/60 hover:text-emerald-900 dark:text-emerald-100/60 dark:hover:text-white"
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowNew(!showNew)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                aria-label={showNew ? "Hide password" : "Show password"}
               >
-                {showPassword ? (
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                  </svg>
+                {showNew ? (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" /></svg>
                 ) : (
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                  </svg>
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="confirmPassword" className="block text-sm font-medium text-slate-300 mb-1">
+              Confirm New Password
+            </label>
+            <div className="relative">
+            <input
+              id="confirmPassword"
+              type={showConfirm ? "text" : "password"}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              placeholder="Confirm new password"
+              autoComplete="new-password"
+              required
+            />
+              <button
+                type="button"
+                onClick={() => setShowConfirm(!showConfirm)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                aria-label={showConfirm ? "Hide password" : "Show password"}
+              >
+                {showConfirm ? (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" /></svg>
+                ) : (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                 )}
               </button>
             </div>
           </div>
 
           {error && (
-            <p className="text-center text-sm font-medium text-red-600" role="alert">
+            <p className="text-red-400 text-sm text-center" role="alert">
               {error}
+            </p>
+          )}
+
+          {success && (
+            <p className="text-green-400 text-sm text-center" role="status">
+              {success}
             </p>
           )}
 
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full rounded-xl px-8 py-3.5 text-base font-bold text-white shadow-lg shadow-emerald-900/25 transition hover:shadow-xl hover:shadow-emerald-900/30 disabled:cursor-not-allowed disabled:opacity-50"
-            style={{
-              background: "linear-gradient(90deg, #2e5a3c, #1e4029)",
-            }}
+            className="w-full rounded-lg bg-blue-600 px-8 py-3 text-base font-semibold text-white transition-colors hover:bg-blue-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isLoading ? "Login ho raha hai..." : "Login"}
+            {isLoading ? "Resetting..." : "Reset Password"}
           </button>
         </form>
 
-        <div className="mt-6 text-center">
+        <p className="mt-6 text-center text-sm text-slate-400">
           <Link
-            href="/forgot-password"
-            className="text-sm font-medium text-emerald-800 underline hover:text-emerald-600 dark:text-emerald-200"
+            href="/login"
+            className="text-blue-400 hover:text-blue-300 underline"
           >
-            Forgot Password?
+            Back to Login
           </Link>
-        </div>
+        </p>
       </div>
     </main>
   );
