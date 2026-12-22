@@ -1,5 +1,10 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+
+function normalizePhone(phone: string) {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,10 +18,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (role !== "owner" && role !== "engineer") {
-      return NextResponse.json(
-        { error: "Invalid role" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid role" }, { status: 400 });
     }
 
     if (new_password.length < 6) {
@@ -26,9 +28,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const supabase = await createClient();
+    // Service role key: RLS bypass, login route jaisa hi
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
-    // Look up user by username and role
+    if (!serviceRoleKey) {
+      console.error("SUPABASE_SERVICE_ROLE_KEY not configured");
+      return NextResponse.json(
+        { error: "Authentication configuration error" },
+        { status: 500 }
+      );
+    }
+
+    const supabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false },
+    });
+
     const { data: user, error } = await supabase
       .from("users")
       .select("id, phone_number")
@@ -37,21 +52,20 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error || !user) {
-      return NextResponse.json(
-        { error: "User not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    // Verify phone number matches
-    if (user.phone_number !== phone_number) {
+    if (!user.phone_number) {
       return NextResponse.json(
-        { error: "Number galat hai" },
+        { error: "Is role ka number save nahi hai" },
         { status: 401 }
       );
     }
 
-    // Hash new password using crypt
+    if (normalizePhone(user.phone_number) !== normalizePhone(phone_number)) {
+      return NextResponse.json({ error: "Number galat hai" }, { status: 401 });
+    }
+
     const { data: hashedPassword, error: hashError } = await supabase.rpc(
       "hash_password",
       { password: new_password }
@@ -64,7 +78,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Update password
     const { error: updateError } = await supabase
       .from("users")
       .update({ password_hash: hashedPassword })
@@ -77,7 +90,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, message: "Password updated successfully" });
+    return NextResponse.json({
+      success: true,
+      message: "Password updated successfully",
+    });
   } catch (err) {
     console.error("Forgot password error:", err);
     return NextResponse.json(
