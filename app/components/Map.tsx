@@ -234,13 +234,13 @@ function createDistanceLabel(text: string, franchise: "GTPL" | "RADINET") {
         box-shadow: 0 1px 4px rgba(0,0,0,0.4);
         pointer-events: none;
         white-space: nowrap;
-        transform: translate(-50%, -140%);
+        text-align: center;
       ">
         ${text}
       </div>
     `,
-    iconSize: [1, 1],
-    iconAnchor: [0, 0],
+    iconSize: [64, 22],
+    iconAnchor: [32, 26],
     popupAnchor: [0, 0],
   });
 }
