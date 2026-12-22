@@ -1248,7 +1248,7 @@ export default function MapPage() {
 
       {/* Measure tool side panel - Left side column (fixed, outside map container to prevent blinking) */}
       {measuring && isOwner && (
-        <div className="fixed z-[900] bg-slate-900 border-slate-800 shadow-2xl shadow-black/50 flex flex-col animate-slide-in-right inset-x-0 bottom-0 max-h-[55vh] rounded-t-3xl border-t sm:inset-x-auto sm:left-0 sm:top-16 sm:bottom-0 sm:max-h-none sm:w-[340px] sm:rounded-none sm:border-r sm:border-t-0">
+        <div className="fixed z-[900] bg-slate-900 border-slate-800 shadow-2xl shadow-black/50 flex flex-col animate-slide-in-right inset-x-0 bottom-[72px] max-h-[38vh] overflow-y-auto rounded-t-3xl border-t sm:inset-x-auto sm:left-0 sm:top-16 sm:bottom-0 sm:max-h-none sm:w-[340px] sm:rounded-none sm:border-r sm:border-t-0">
           {/* Header */}
           <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
             <div className="flex items-center gap-3">
@@ -1466,7 +1466,7 @@ export default function MapPage() {
 
         {/* Side Panel - Form / Detail / Route / Tower / Measure Save Form */}
         {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) && (
-          <div className="fixed z-[900] animate-slide-in-right inset-x-0 bottom-0 max-h-[60vh] overflow-y-auto rounded-t-3xl sm:inset-x-auto sm:top-16 sm:bottom-0 sm:right-0 sm:max-h-none sm:w-[440px] lg:w-[480px] sm:rounded-none">
+          <div className="fixed z-[900] animate-slide-in-right inset-x-0 bottom-[72px] max-h-[45vh] overflow-y-auto rounded-t-3xl sm:inset-x-auto sm:top-16 sm:bottom-0 sm:right-0 sm:max-h-none sm:w-[440px] lg:w-[480px] sm:rounded-none">
             <div className="h-full flex flex-col bg-slate-900 border-l border-slate-800 shadow-2xl shadow-black/50">
               {/* Add/Edit DP Form */}
               {showForm && (

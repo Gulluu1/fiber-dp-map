@@ -1058,7 +1058,7 @@ export function Map({
         <div
           className="absolute z-[800] pointer-events-none"
           style={{
-            left: Math.max(10, tooltipPosition.x - 260),
+            left: Math.max(10, Math.min(tooltipPosition.x - 260, window.innerWidth - 270)),
             top: tooltipPosition.y - 60,
             transform: "none",
           }}
@@ -1104,7 +1104,7 @@ export function Map({
         <div
           className="absolute z-[800] pointer-events-none"
           style={{
-            left: Math.max(10, tooltipPosition.x - 260),
+            left: Math.max(10, Math.min(tooltipPosition.x - 260, window.innerWidth - 270)),
             top: tooltipPosition.y - 60,
             transform: "none",
           }}
@@ -1134,7 +1134,7 @@ export function Map({
         <div
           className="absolute z-[800] pointer-events-none"
           style={{
-            left: Math.max(10, tooltipPosition.x - 260),
+            left: Math.max(10, Math.min(tooltipPosition.x - 260, window.innerWidth - 270)),
             top: tooltipPosition.y - 60,
             transform: "none",
           }}
