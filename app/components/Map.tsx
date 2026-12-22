@@ -861,7 +861,7 @@ export function Map({
         measurePointMarkersRef.current.push(marker);
 
         // Add label next to the point marker
-        if (pointLabel) {
+        if (pointLabel && pointLabel.type !== "road") {
           const typeColors = { tower: "#10b981", dp: "#f59e0b", road: "#a855f7" };
           const typeIcons = { tower: "🗼", dp: "📍", road: "🛣️" };
           const labelColor = typeColors[pointLabel.type] || "#a855f7";
