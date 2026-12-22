@@ -82,6 +82,12 @@ export function Header() {
           </div>
         </div>
       </div>
+      <nav className="fixed bottom-0 left-0 right-0 z-[950] flex justify-around border-t border-emerald-900/10 bg-white/90 py-2.5 text-xs font-bold text-emerald-900 backdrop-blur-md dark:border-white/10 dark:bg-emerald-950/90 dark:text-emerald-50 md:hidden">
+        <Link href="/dashboard">Dashboard</Link>
+        <Link href="/map">Map</Link>
+        <Link href="/cables">Cables</Link>
+        <Link href="/dps">DPs</Link>
+      </nav>
     </header>
   );
 }
