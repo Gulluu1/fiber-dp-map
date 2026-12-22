@@ -915,7 +915,7 @@ export function Map({
             // Estimate label width: ~7px per char + padding
             const estimatedWidth = labelText.length * 7 + 16;
 
-            const label = L.marker([midLat, midLng], { zIndexOffset: 1000,
+            const label = L.marker([midLat, midLng], {
               icon: L.divIcon({
                 className: "measure-segment-label",
                 html: `
@@ -941,7 +941,7 @@ export function Map({
                 iconAnchor: [estimatedWidth / 2, 24],
               }),
               interactive: false,
-              zIndexOffset: 500,
+              zIndexOffset: 1000,
             }).addTo(mapRef.current!);
 
             measureSegmentLabelsRef.current.push(label);
