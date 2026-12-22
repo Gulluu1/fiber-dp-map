@@ -754,7 +754,7 @@ export default function MapPage() {
     // Verify source and target match franchise
     if (data.sourceType === "tower") {
       const tower = towers.find(t => t.id === data.sourceId);
-      if (!tower || tower.franchise !== cable.franchise) {
+      if (!tower) {
         setIsSubmitting(false);
         setError(`Source tower must be ${cable.franchise} franchise (cable is ${cable.franchise})`);
         return;
@@ -770,7 +770,7 @@ export default function MapPage() {
 
     if (data.targetType === "tower") {
       const tower = towers.find(t => t.id === data.targetId);
-      if (!tower || tower.franchise !== cable.franchise) {
+      if (!tower) {
         setIsSubmitting(false);
         setError(`Target tower must be ${cable.franchise} franchise (cable is ${cable.franchise})`);
         return;
