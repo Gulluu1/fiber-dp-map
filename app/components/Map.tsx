@@ -1058,12 +1058,12 @@ export function Map({
         <div
           className="absolute z-[800] pointer-events-none"
           style={{
-            left: Math.max(10, Math.min(tooltipPosition.x - 260, window.innerWidth - 270)),
-            top: tooltipPosition.y - 60,
+            left: Math.max(10, Math.min(tooltipPosition.x - 120, window.innerWidth - 250)),
+            top: Math.max(8, Math.min(tooltipPosition.y - 60, window.innerHeight - 300)),
             transform: "none",
           }}
         >
-          <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 shadow-xl shadow-black/50 min-w-[200px]">
+          <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 shadow-xl shadow-black/50 w-[240px] max-w-[calc(100vw-20px)]">
             <p className="text-xs font-bold text-white mb-1">{hoveredMarker.dp_number}</p>
             <p className="text-xs text-slate-300">
               <span className="font-medium">Franchise:</span>{" "}
@@ -1104,12 +1104,12 @@ export function Map({
         <div
           className="absolute z-[800] pointer-events-none"
           style={{
-            left: Math.max(10, Math.min(tooltipPosition.x - 260, window.innerWidth - 270)),
-            top: tooltipPosition.y - 60,
+            left: Math.max(10, Math.min(tooltipPosition.x - 120, window.innerWidth - 250)),
+            top: Math.max(8, Math.min(tooltipPosition.y - 60, window.innerHeight - 300)),
             transform: "none",
           }}
         >
-          <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 shadow-xl shadow-black/50 min-w-[200px]">
+          <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 shadow-xl shadow-black/50 w-[240px] max-w-[calc(100vw-20px)]">
             <p className="text-xs font-bold text-white mb-1">{hoveredTower.name}</p>
             <p className="text-xs text-slate-300">
               <span className="font-medium">Franchise:</span>{" "}
@@ -1134,12 +1134,12 @@ export function Map({
         <div
           className="absolute z-[800] pointer-events-none"
           style={{
-            left: Math.max(10, Math.min(tooltipPosition.x - 260, window.innerWidth - 270)),
-            top: tooltipPosition.y - 60,
+            left: Math.max(10, Math.min(tooltipPosition.x - 120, window.innerWidth - 250)),
+            top: Math.max(8, Math.min(tooltipPosition.y - 60, window.innerHeight - 300)),
             transform: "none",
           }}
         >
-          <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 shadow-xl shadow-black/50 min-w-[220px]">
+          <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 shadow-xl shadow-black/50 w-[240px] max-w-[calc(100vw-20px)]">
             <p className="text-xs font-bold text-white mb-1">Cable Route</p>
             <p className="text-xs text-slate-300">
               <span className="font-medium">Cable:</span> {hoveredRoute.cableName}

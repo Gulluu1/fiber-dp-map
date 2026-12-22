@@ -1388,7 +1388,7 @@ export default function MapPage() {
       {/* Main content: Map + Side Panel */}
       <div className="flex-1 flex relative">
         {/* Map - takes remaining space, shifts left when panel open */}
-        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) ? 'map-with-panel' : ''} ${measuring && isOwner ? 'ml-[340px]' : ''}`}>
+        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) ? 'map-with-panel' : ''} ${measuring && isOwner ? 'sm:ml-[340px]' : ''}`}>
           <Map
             center={mapCenter}
             zoom={mapZoom}
@@ -1465,7 +1465,7 @@ export default function MapPage() {
         </div>
 
         {/* Side Panel - Form / Detail / Route / Tower / Measure Save Form */}
-        {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) && (
+        {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm || showCableRouteForm || editingRouteId) && (
           <div className="fixed z-[900] animate-slide-in-right inset-x-0 bottom-[72px] max-h-[45vh] overflow-y-auto rounded-t-3xl sm:inset-x-auto sm:top-16 sm:bottom-0 sm:right-0 sm:max-h-none sm:w-[440px] lg:w-[480px] sm:rounded-none">
             <div className="h-full flex flex-col bg-slate-900 border-l border-slate-800 shadow-2xl shadow-black/50">
               {/* Add/Edit DP Form */}
@@ -1624,7 +1624,7 @@ export default function MapPage() {
 
         {/* Error/Success toast */}
         {(error || successMessage) && (
-          <div className="fixed bottom-4 right-4 z-50 px-4 py-3 rounded-lg border text-sm shadow-lg animate-slide-up sm:right-[360px] lg:right-[440px]"
+          <div className="fixed bottom-[84px] right-4 z-50 sm:bottom-4 px-4 py-3 rounded-lg border text-sm shadow-lg animate-slide-up sm:right-[360px] lg:right-[440px]"
             style={{
               backgroundColor: error ? "rgba(239, 68, 68, 0.2)" : "rgba(16, 185, 129, 0.2)",
               borderColor: error ? "rgba(239, 68, 68, 0.3)" : "rgba(16, 185, 129, 0.3)",
@@ -2409,7 +2409,7 @@ function MeasureContextMenu({ isOpen, onClose, type, data, lat, lng, x, y, onMea
   return (
     <div
       className="fixed z-[10000] pointer-events-auto animate-fade-in"
-      style={{ left: x, top: y }}
+      style={{ left: Math.max(8, Math.min(x, window.innerWidth - 196)), top: Math.max(72, Math.min(y + 72, window.innerHeight - 156)) }}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="bg-slate-900 border border-slate-700 rounded-lg shadow-xl min-w-[180px] overflow-hidden">
