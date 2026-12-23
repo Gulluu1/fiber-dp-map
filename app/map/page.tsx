@@ -154,9 +154,8 @@ export default function MapPage() {
   const [totalMeasureLength, setTotalMeasureLength] = useState(0);
   const [showMeasureSaveForm, setShowMeasureSaveForm] = useState(false);
   const [measureFormData, setMeasureFormData] = useState<{ sourceType: "tower" | "dp"; sourceId: string; targetType: "tower" | "dp"; targetId: string; cableId: string; coreNumber: number } | null>(null);
-  const [measureClickTarget, setMeasureClickTarget] = useState<{ type: "tower" | "dp"; data: Tower | DP; lat: number; lng: number } | null>(null);
-  // Context menu for DP/Tower clicks in measure mode
-  const [contextMenu, setContextMenu] = useState<{ type: "dp" | "tower"; data: DP | Tower; lat: number; lng: number; x: number; y: number } | null>(null);
+  // Hover jaankari map point ke upar nahi, fixed right side card mein dikhti hai.
+  const [hoverInfo, setHoverInfo] = useState<{ kind: "dp" | "tower" | "route"; id: string } | null>(null);
   const [mapSearch, setMapSearch] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
 
@@ -251,8 +250,6 @@ export default function MapPage() {
 
   const handleMapClick = (lat: number, lng: number) => {
     if (!isOwner) return;
-    // Close context menu on map click
-    setContextMenu(null);
     if (editingRouteId && routeEditMode === "extend") {
       handleExtendRouteMapClick(lat, lng);
     } else if (editingRouteId) {
@@ -670,7 +667,6 @@ export default function MapPage() {
     setTotalMeasureLength(0);
     setShowMeasureSaveForm(false);
     setMeasureFormData(null);
-    setContextMenu(null);
     setError("");
     setSuccessMessage("");
   };
@@ -701,8 +697,6 @@ export default function MapPage() {
         if (measuring) {
           cancelMeasure();
         }
-        // Close context menu
-        setContextMenu(null);
         // Close side panels
         setSelectedDp(null);
         setSelectedRoute(null);
@@ -782,7 +776,6 @@ export default function MapPage() {
   const selectSearchResult = (result: MapSearchResult) => {
     setMapSearch("");
     setSearchFocused(false);
-    setContextMenu(null);
     setError("");
 
     if (result.dp) {
@@ -858,34 +851,6 @@ export default function MapPage() {
     setSelectedDp(null);
     setSelectedTower(null);
     setSelectedRoute(null);
-    setContextMenu(null);
-  };
-
-  const handleMeasureFromHere = () => {
-    if (!contextMenu) return;
-    startMeasureFromPoint(contextMenu.type, contextMenu.data);
-  };
-
-  const handleViewInfo = () => {
-    if (!contextMenu) return;
-
-    const { type, data } = contextMenu;
-    if (type === "dp") {
-      setSelectedDp(data as DP);
-      setSelectedRoute(null);
-      setSelectedTower(null);
-    } else {
-      setSelectedTower(data as Tower);
-      setSelectedDp(null);
-      setSelectedRoute(null);
-    }
-    focusMapPoint(data.latitude, data.longitude, 17);
-    setContextMenu(null);
-  };
-
-  // Close context menu on map click
-  const handleCloseContextMenu = () => {
-    setContextMenu(null);
   };
 
   const undoMeasure = () => {
@@ -1190,7 +1155,6 @@ export default function MapPage() {
     setSelectedRoute(null);
     setSelectedDp(null);
     setSelectedTower(null);
-    setContextMenu(null);
     setError("");
     setSuccessMessage("");
   };
@@ -1395,7 +1359,13 @@ export default function MapPage() {
     }
   };
 
-  const selectDp = (dp: DP, e?: L.LeafletMouseEvent) => {
+  const selectDp = (dp: DP) => {
+    // Measuring ke samay DP click karne se wahi measure point ban jaye.
+    if (measuring && isOwner) {
+      startMeasureFromPoint("dp", dp);
+      return;
+    }
+
     // If in cable route drawing mode and we have a source, this is the target DP
     if (drawingCableRoute && cableRouteSource && !showCableRouteForm) {
       // Check if same franchise
@@ -1423,36 +1393,9 @@ export default function MapPage() {
       return;
     }
 
-    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
-
-    // Mobile par Owner ko DP tap karte hi neeche wala jaankari card mile;
-    // Measure from here usi card mein bada button hai.
-    if (isOwner && isMobile && !measuring && !addingMarker && !settingTower) {
-      setSelectedDp(dp);
-      setSelectedRoute(null);
-      setSelectedTower(null);
-      setContextMenu(null);
-      focusMapPoint(dp.latitude, dp.longitude, 17);
-      return;
-    }
-
-    // Desktop par Owner ke liye Measure / View Info wala context menu.
-    if (isOwner) {
-      // Get screen coordinates from event
-      const x = e?.containerPoint?.x ?? 0;
-      const y = e?.containerPoint?.y ?? 0;
-      setContextMenu({
-        type: "dp",
-        data: dp,
-        lat: dp.latitude,
-        lng: dp.longitude,
-        x,
-        y
-      });
-      return;
-    }
-
-    // Normal DP selection (for Engineer)
+    // Desktop + mobile dono par jaankari fixed side panel / neeche wale card mein.
+    // Point ke upar koi box/menu nahi khulta. Measure from here panel mein bada button hai.
+    setHoverInfo(null);
     setSelectedDp(dp);
     setSelectedRoute(null);
     setSelectedTower(null);
@@ -1486,10 +1429,10 @@ export default function MapPage() {
       setError("Ye line ab map par nahi hai. Page refresh karke dobara try karo.");
       return;
     }
+    setHoverInfo(null);
     setSelectedRoute(route);
     setSelectedDp(null);
     setSelectedTower(null);
-    setContextMenu(null);
     setError("");
     if (typeof window !== "undefined" && window.innerWidth < 640 && route.route_geometry.coordinates.length > 0) {
       const middle = route.route_geometry.coordinates[Math.floor(route.route_geometry.coordinates.length / 2)];
@@ -1497,36 +1440,28 @@ export default function MapPage() {
     }
   };
 
-  const selectTower = (tower: Tower, e?: L.LeafletMouseEvent) => {
-    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
-
-    // Mobile par Tower tap karte hi neeche wala jaankari card khule.
-    if (isOwner && isMobile && !measuring && !addingMarker && !settingTower && !drawingCableRoute) {
-      setSelectedTower(tower);
-      setSelectedDp(null);
-      setSelectedRoute(null);
-      setContextMenu(null);
-      focusMapPoint(tower.latitude, tower.longitude, 17);
+  const selectTower = (tower: Tower) => {
+    // Measuring ke samay Tower click karne se wahi measure point ban jaye.
+    if (measuring && isOwner) {
+      startMeasureFromPoint("tower", tower);
       return;
     }
 
-    // Desktop par Owner ke liye Measure / View Info wala context menu.
-    if (isOwner) {
-      // Get screen coordinates from event
-      const x = e?.containerPoint?.x ?? 0;
-      const y = e?.containerPoint?.y ?? 0;
-      setContextMenu({
+    // Cable route drawing mein pehla Tower click source ban jaye.
+    if (drawingCableRoute && isOwner && !cableRouteSource) {
+      setCableRouteSource({
         type: "tower",
-        data: tower,
-        lat: tower.latitude,
-        lng: tower.longitude,
-        x,
-        y
+        id: tower.id,
+        position: [tower.latitude, tower.longitude],
+        franchise: tower.franchise,
       });
+      setCableRoutePoints([[tower.longitude, tower.latitude]]);
+      setError("");
       return;
     }
 
-    // Normal Tower selection (for Engineer)
+    // Desktop + mobile dono par jaankari fixed side panel / neeche wale card mein.
+    setHoverInfo(null);
     setSelectedTower(tower);
     setSelectedDp(null);
     setSelectedRoute(null);
@@ -1563,7 +1498,7 @@ export default function MapPage() {
     cableMeters:
       cableRoutes.find((r) => r.target_id === dp.id)?.length_meters ?? null,
     outputs: dp.outputs ?? [],
-    onClick: (e: L.LeafletMouseEvent) => selectDp(dp, e),
+    onClick: () => selectDp(dp),
   }));
 
   const towerMarkers = towers.map((tower, index) => ({
@@ -1588,6 +1523,16 @@ export default function MapPage() {
     sourceId: route.source_id,
     targetId: route.target_id,
   }));
+
+  // Hover jaankari: map point ke upar box nahi, fixed right side card.
+  // Koi panel/mode khula ho to hover card nahi dikhta — ek samay par ek hi box.
+  const panelOpen = showForm || showTowerForm || selectedDp || selectedRoute || selectedTower ||
+    showMeasureSaveForm || showCableRouteForm || editingRouteId;
+  const hoverDp = hoverInfo?.kind === "dp" ? dps.find((dp) => dp.id === hoverInfo.id) : undefined;
+  const hoverTower = hoverInfo?.kind === "tower" ? towers.find((t) => t.id === hoverInfo.id) : undefined;
+  const hoverRoute = hoverInfo?.kind === "route" ? cableRoutes.find((r) => r.id === hoverInfo.id) : undefined;
+  const showHoverCard = !!hoverInfo && !panelOpen && !measuring && !drawingCableRoute &&
+    !addingMarker && !settingTower && !!(hoverDp || hoverTower || hoverRoute);
 
   return (
     <div className="flex h-[calc(100dvh-4rem)] bg-slate-950">
@@ -1748,9 +1693,57 @@ export default function MapPage() {
         </div>
       )}
 
-      {/* Measure tool side panel - Left side column (fixed, outside map container to prevent blinking) */}
-      {measuring && isOwner && (
-        <div className="fixed z-[900] bg-slate-900 border-slate-800 shadow-2xl shadow-black/50 flex flex-col animate-slide-in-right inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] max-h-[44dvh] overflow-y-auto rounded-t-3xl border-t sm:inset-x-auto sm:left-0 sm:top-16 sm:bottom-0 sm:max-h-none sm:w-[340px] sm:rounded-none sm:border-r sm:border-t-0">
+      {/* Hover jaankari card — hamesha right side, point ke upar kabhi nahi (desktop) */}
+      {showHoverCard && (
+        <div className="pointer-events-none fixed right-[104px] top-24 z-[860] hidden w-[300px] rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl shadow-black/50 sm:block">
+          {hoverDp && (
+            <>
+              <p className="text-base font-bold text-white">{hoverDp.dp_number}</p>
+              <div className="mt-2 space-y-1 text-sm text-slate-300">
+                <p>Franchise: <span className={hoverDp.franchise === "GTPL" ? "font-semibold text-emerald-400" : "font-semibold text-amber-400"}>{hoverDp.franchise}</span></p>
+                <p>Cable: {hoverDp.cable?.name || "Unknown"}</p>
+                <p>Input Core: {hoverDp.input_core_no}</p>
+                <p>Power: {hoverDp.power_dbm} dBm</p>
+                <p>Splitter: {hoverDp.outputs.length > 0 ? `1x${hoverDp.outputs.length}` : "Nahi laga"}</p>
+                {hoverDp.outputs.map((o) => (
+                  <p key={o.id}>Output {o.output_no} · {o.colour} · {o.power_dbm} dBm</p>
+                ))}
+              </div>
+              <p className="mt-3 text-xs font-semibold text-slate-400">Click karo — poori jaankari side panel mein khulegi.</p>
+            </>
+          )}
+          {hoverTower && (
+            <>
+              <p className="text-base font-bold text-white">{hoverTower.name}</p>
+              <div className="mt-2 space-y-1 text-sm text-slate-300">
+                <p>Franchise: <span className={hoverTower.franchise === "GTPL" ? "font-semibold text-emerald-400" : "font-semibold text-amber-400"}>{hoverTower.franchise}</span></p>
+                <p>Type: Tower / Main Point</p>
+                <p>Lat: {hoverTower.latitude.toFixed(6)}</p>
+                <p>Lng: {hoverTower.longitude.toFixed(6)}</p>
+              </div>
+              <p className="mt-3 text-xs font-semibold text-slate-400">Click karo — poori jaankari side panel mein khulegi.</p>
+            </>
+          )}
+          {hoverRoute && (
+            <>
+              <p className="text-base font-bold text-white">Cable Line · {hoverRoute.length_meters} m</p>
+              <div className="mt-2 space-y-1 text-sm text-slate-300">
+                <p>{getRouteEndpointLabel(hoverRoute, "source")} se {getRouteEndpointLabel(hoverRoute, "target")} tak</p>
+                <p>Cable: {hoverRoute.cableName}</p>
+                <p>Franchise: <span className={hoverRoute.franchise === "GTPL" ? "font-semibold text-emerald-400" : "font-semibold text-amber-400"}>{hoverRoute.franchise}</span></p>
+              </div>
+              {isOwner && (
+                <p className="mt-3 text-xs font-semibold text-emerald-300">Line ya meter wale dabbe par click karo — Edit / Extend / Delete milega.</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Measure tool side panel - desktop par right side, mobile par neeche wala card.
+          Save form khula ho to ye chhup jata hai, ek samay par ek hi panel dikhta hai. */}
+      {measuring && isOwner && !showMeasureSaveForm && (
+        <div className="fixed z-[900] bg-slate-900 border-slate-800 shadow-2xl shadow-black/50 flex flex-col animate-slide-in-right inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] max-h-[44dvh] overflow-y-auto rounded-t-3xl border-t sm:inset-x-auto sm:right-0 sm:top-16 sm:bottom-0 sm:max-h-none sm:w-[340px] sm:rounded-none sm:border-l sm:border-t-0">
           {/* Header */}
           <div className="flex items-center justify-between p-3 sm:p-4 border-b border-slate-800 flex-shrink-0">
             <div className="flex items-center gap-3">
@@ -1890,7 +1883,7 @@ export default function MapPage() {
       {/* Main content: Map + Side Panel */}
       <div className="flex-1 flex relative">
         {/* Map - takes remaining space, shifts left when panel open */}
-        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) ? 'map-with-panel' : ''} ${measuring && isOwner ? 'sm:ml-[340px]' : ''}`}>
+        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) ? 'map-with-panel' : ''} ${measuring && isOwner && !showMeasureSaveForm ? 'sm:mr-[340px]' : ''}`}>
           <Map
             center={mapCenter}
             zoom={mapZoom}
@@ -1902,6 +1895,7 @@ export default function MapPage() {
             towers={towerMarkers}
             cableRoutes={routeData}
             onCableRouteClick={selectRoute}
+            onHoverInfo={setHoverInfo}
             onTowerClick={selectTower}
             settingTower={settingTower}
             role={role}
@@ -2130,22 +2124,6 @@ export default function MapPage() {
               )}
             </div>
           </div>
-        )}
-
-        {/* Context Menu for Measure Mode */}
-        {contextMenu && (
-          <MeasureContextMenu
-            isOpen={true}
-            onClose={handleCloseContextMenu}
-            type={contextMenu.type}
-            data={contextMenu.data}
-            lat={contextMenu.lat}
-            lng={contextMenu.lng}
-            x={contextMenu.x}
-            y={contextMenu.y}
-            onMeasureFromHere={handleMeasureFromHere}
-            onViewInfo={handleViewInfo}
-          />
         )}
 
         {/* In-page delete confirmation (native window.confirm nahi) */}
@@ -2632,7 +2610,7 @@ function TowerDetailPanel({ tower, onClose, onEdit, onDelete, onMeasure, isOwner
       {/* Actions */}
       <div className="flex flex-col gap-3 p-4 border-t border-slate-800 bg-slate-900/50 flex-shrink-0">
         {isOwner && (
-          <button onClick={onMeasure} className="min-h-12 w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-violet-500 sm:hidden">
+          <button onClick={onMeasure} className="min-h-12 w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-violet-500">
             Measure from here
           </button>
         )}
@@ -3061,80 +3039,6 @@ function MeasureSaveForm({ measurePoints, measurePointLabels, totalLength, cable
           </button>
         </div>
       </form>
-    </div>
-  );
-}
-
-// Context Menu Component for DP/Tower clicks in measure mode
-interface MeasureContextMenuProps {
-  isOpen: boolean;
-  onClose: () => void;
-  type: "dp" | "tower";
-  data: DP | Tower;
-  lat: number;
-  lng: number;
-  x: number;
-  y: number;
-  onMeasureFromHere: () => void;
-  onViewInfo: () => void;
-}
-
-function MeasureContextMenu({ isOpen, onClose, type, data, lat, lng, x, y, onMeasureFromHere, onViewInfo }: MeasureContextMenuProps) {
-  if (!isOpen) return null;
-
-  const dpData = type === "dp" ? data as DP : null;
-  const towerData = type === "tower" ? data as Tower : null;
-
-  return (
-    <div
-      className="fixed z-[10000] pointer-events-auto animate-fade-in"
-      style={{ left: Math.max(8, Math.min(x, window.innerWidth - 228)), top: Math.max(72, Math.min(y + 72, window.innerHeight - 228)) }}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <div className="w-[min(220px,calc(100vw-16px))] overflow-hidden rounded-lg border border-slate-700 bg-slate-900 shadow-xl">
-        <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/50 flex items-center gap-2">
-          {type === "dp" ? (
-            <span className="px-2 py-0.5 rounded text-xs font-semibold bg-blue-500/20 text-blue-400 border border-blue-500/30">DP</span>
-          ) : (
-            <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30">Tower</span>
-          )}
-          <span className="text-sm font-medium text-white truncate flex-1">
-            {type === "dp" ? dpData?.dp_number : towerData?.name}
-          </span>
-        </div>
-        <div className="py-1">
-          <button
-            onClick={onMeasureFromHere}
-            className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-300 transition-colors hover:bg-violet-600 hover:text-white"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M3 3h18v18H3z" />
-              <path d="M12 3v18" />
-              <path d="M3 12h18" />
-              <path d="M16 3l-4 4-4-4" />
-              <path d="M8 21l4-4 4 4" />
-              <path d="M3 8l4-4 4 4" />
-              <path d="M21 16l-4 4-4-4" />
-            </svg>
-            Measure from here
-          </button>
-          <button
-            onClick={onViewInfo}
-            className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="10" />
-              <path d="M12 16v-4" />
-              <path d="M12 8h.01" />
-            </svg>
-            View Info
-          </button>
-        </div>
-        <div className="px-2 py-1.5 border-t border-slate-700 bg-slate-800/50 text-xs text-slate-500">
-          Lat: {lat.toFixed(6)}<br />
-          Lng: {lng.toFixed(6)}
-        </div>
-      </div>
     </div>
   );
 }

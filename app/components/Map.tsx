@@ -46,6 +46,8 @@ interface MapProps {
     targetId: string;
   }>;
   onCableRouteClick: (route: any) => void;
+  // Hover jaankari point ke upar box mein nahi, page ke fixed side card mein jati hai.
+  onHoverInfo?: (info: { kind: "dp" | "tower" | "route"; id: string } | null) => void;
   onTowerClick: (tower: any, e: L.LeafletMouseEvent) => void;
   settingTower: boolean;
   role: "owner" | "engineer" | null;
@@ -112,7 +114,8 @@ function distanceToSegment(point: L.LatLng, p1: L.LatLngExpression, p2: L.LatLng
 function createCustomIcon(franchise: "GTPL" | "RADINET", isSelected: boolean) {
   const color = franchiseColors[franchise];
   const colorDark = franchiseColorDark[franchise];
-  const size = isSelected ? 28 : 22;
+  // Bada square box marker — measuring point isko dhak nahi pata.
+  const size = isSelected ? 44 : 38;
   const borderSize = isSelected ? 4 : 3;
 
   return L.divIcon({
@@ -121,40 +124,33 @@ function createCustomIcon(franchise: "GTPL" | "RADINET", isSelected: boolean) {
       <div style="
         width: ${size}px;
         height: ${size}px;
-        border-radius: 50% 50% 50% 0;
+        border-radius: 10px;
         background: ${color};
         border: ${borderSize}px solid ${colorDark};
-        transform: rotate(-45deg);
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+        box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+        box-sizing: border-box;
+        cursor: pointer;
       ">
-        <div style="
-          transform: rotate(45deg);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 100%;
-          height: 100%;
-        ">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
-            <circle cx="12" cy="10" r="3"/>
-          </svg>
-        </div>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+          <circle cx="12" cy="10" r="3"/>
+        </svg>
       </div>
     `,
     iconSize: [size, size],
-    iconAnchor: [size / 2, size],
-    popupAnchor: [0, -size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
   });
 }
 
 function createTowerIcon(franchise: "GTPL" | "RADINET", isSelected: boolean) {
   const color = franchiseColors[franchise];
   const colorDark = franchiseColorDark[franchise];
-  const size = isSelected ? 32 : 26;
+  // Bada square box marker — measuring point isko dhak nahi pata.
+  const size = isSelected ? 48 : 42;
 
   return L.divIcon({
     className: "tower-marker",
@@ -162,15 +158,17 @@ function createTowerIcon(franchise: "GTPL" | "RADINET", isSelected: boolean) {
       <div style="
         width: ${size}px;
         height: ${size}px;
-        border-radius: 50%;
+        border-radius: 10px;
         background: ${color};
         border: 3px solid ${colorDark};
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        box-shadow: 0 3px 12px rgba(0,0,0,0.5);
+        box-sizing: border-box;
+        cursor: pointer;
       ">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 2L4 8v12h16V8L12 2z"/>
           <path d="M4 16h16"/>
           <path d="M8 12v8"/>
@@ -188,8 +186,8 @@ function createLabelIcon(dpNumber: string, franchise: "GTPL" | "RADINET", isSele
   const colorDark = franchiseColorDark[franchise];
   const digits = dpNumber.replace(/\D/g, "");
   const labelText = digits ? `DP ${digits}` : dpNumber;
-  const labelWidth = Math.round(labelText.length * 7.5 + 18);
-  const labelHeight = 24;
+  const labelWidth = Math.round(labelText.length * 8.5 + 22);
+  const labelHeight = 28;
 
   return L.divIcon({
     className: "dp-label-marker",
@@ -198,22 +196,23 @@ function createLabelIcon(dpNumber: string, franchise: "GTPL" | "RADINET", isSele
         white-space: nowrap;
         background: rgba(20, 38, 26, 0.96);
         color: white;
-        padding: 3px 8px;
-        border-radius: 6px;
-        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: 8px;
+        font-size: 13px;
         font-weight: 700;
         font-family: monospace;
         border: 2px solid ${colorDark};
         box-shadow: 0 2px 10px rgba(0,0,0,0.4);
-        pointer-events: none;
+        cursor: pointer;
         width: ${labelWidth}px;
         text-align: center;
+        box-sizing: border-box;
       ">
         ${labelText}
       </div>
     `,
     iconSize: [labelWidth, labelHeight],
-    iconAnchor: [labelWidth / 2, -16],
+    iconAnchor: [labelWidth / 2, -24],
     popupAnchor: [0, 0],
   });
 }
@@ -227,22 +226,22 @@ function createDistanceLabel(text: string, franchise: "GTPL" | "RADINET") {
       <div style="
         background: rgba(20, 38, 26, 0.95);
         color: white;
-        padding: 2px 6px;
-        border-radius: 3px;
-        font-size: 10px;
-        font-weight: 600;
+        padding: 4px 9px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 700;
         font-family: monospace;
-        border: 1px solid ${colorDark};
-        box-shadow: 0 1px 4px rgba(0,0,0,0.4);
-        pointer-events: none;
+        border: 2px solid ${colorDark};
+        box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+        cursor: pointer;
         white-space: nowrap;
         text-align: center;
       ">
         ${text}
       </div>
     `,
-    iconSize: [64, 22],
-    iconAnchor: [32, 26],
+    iconSize: [72, 28],
+    iconAnchor: [36, 34],
     popupAnchor: [0, 0],
   });
 }
@@ -250,8 +249,8 @@ function createDistanceLabel(text: string, franchise: "GTPL" | "RADINET") {
 function createTowerLabelIcon(towerNumber: number, franchise: "GTPL" | "RADINET", isSelected: boolean) {
   const colorDark = franchiseColorDark[franchise];
   const labelText = `Tower ${towerNumber}`;
-  const labelWidth = Math.round(labelText.length * 7.5 + 18);
-  const labelHeight = 24;
+  const labelWidth = Math.round(labelText.length * 8.5 + 22);
+  const labelHeight = 28;
 
   return L.divIcon({
     className: "tower-label-marker",
@@ -260,22 +259,23 @@ function createTowerLabelIcon(towerNumber: number, franchise: "GTPL" | "RADINET"
         white-space: nowrap;
         background: rgba(20, 38, 26, 0.96);
         color: white;
-        padding: 3px 8px;
-        border-radius: 6px;
-        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: 8px;
+        font-size: 13px;
         font-weight: 700;
         font-family: monospace;
         border: 2px solid ${colorDark};
         box-shadow: 0 2px 10px rgba(0,0,0,0.4);
-        pointer-events: none;
+        cursor: pointer;
         width: ${labelWidth}px;
         text-align: center;
+        box-sizing: border-box;
       ">
         ${labelText}
       </div>
     `,
     iconSize: [labelWidth, labelHeight],
-    iconAnchor: [labelWidth / 2, -18],
+    iconAnchor: [labelWidth / 2, -26],
     popupAnchor: [0, 0],
   });
 }
@@ -291,6 +291,7 @@ export function Map({
   towers,
   cableRoutes,
   onCableRouteClick,
+  onHoverInfo,
   onTowerClick,
   settingTower,
   role,
@@ -346,8 +347,9 @@ export function Map({
   const onRoutePointsChangeRef = useRef(onRoutePointsChange);
   const onAddRoutePointRef = useRef(onAddRoutePoint);
   const onRemoveRoutePointRef = useRef(onRemoveRoutePoint);
-  const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
   const [hoveredRouteId, setHoveredRouteId] = useState<string | null>(null);
+  const onHoverInfoRef = useRef(onHoverInfo);
+  useEffect(() => { onHoverInfoRef.current = onHoverInfo; }, [onHoverInfo]);
   const [mapReady, setMapReady] = useState(false);
 
   // Keep refs updated with latest props
@@ -361,7 +363,10 @@ export function Map({
   useEffect(() => { editingRouteIdRef.current = editingRouteId; }, [editingRouteId]);
   // Panel khula ho ya Edit/Extend chal raha ho to chhota Cable Route hover box band rakho.
   useEffect(() => {
-    if (selectedRouteId || editingRouteId) setHoveredRouteId(null);
+    if (selectedRouteId || editingRouteId) {
+      setHoveredRouteId(null);
+      onHoverInfoRef.current?.(null);
+    }
   }, [selectedRouteId, editingRouteId]);
   useEffect(() => { editingRouteCoordsRef.current = editingRouteCoords; }, [editingRouteCoords]);
   useEffect(() => { drawingCableRouteRef.current = drawingCableRoute; }, [drawingCableRoute]);
@@ -533,16 +538,23 @@ export function Map({
           (pinMarker as unknown as { __iconKey?: string }).__iconKey = pinKey;
         }
       } else {
-        pinMarker = L.marker(markerData.position as L.LatLngExpression, { icon: pinIcon })
-          .addTo(mapRef.current!)
-          .on("click", (e: L.LeafletMouseEvent) => {
-            L.DomEvent.stopPropagation(e.originalEvent);
-            markerData.onClick(e);
-          })
-          .on("mouseover", () => setHoveredMarkerId(markerData.id))
-          .on("mouseout", () => setHoveredMarkerId(null));
+        pinMarker = L.marker(markerData.position as L.LatLngExpression, {
+          icon: pinIcon,
+          zIndexOffset: 1100,
+        }).addTo(mapRef.current!);
         pinMarkersRef.current[markerData.id] = pinMarker;
       }
+      pinMarker.setZIndexOffset(1100);
+      pinMarker.off("click");
+      pinMarker.off("mouseover");
+      pinMarker.off("mouseout");
+      pinMarker.on("click", (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
+        markerData.onClick(e);
+      });
+      pinMarker.on("mouseover", () => onHoverInfoRef.current?.({ kind: "dp", id: markerData.id }));
+      pinMarker.on("mouseout", () => onHoverInfoRef.current?.(null));
 
       let labelMarker = labelMarkersRef.current[markerData.id];
       const labelIcon = createLabelIcon(markerData.dp_number, markerData.franchise, isSelected);
@@ -559,15 +571,22 @@ export function Map({
           icon: labelIcon,
           interactive: true,
           keyboard: false,
+          zIndexOffset: 1150,
         }).addTo(mapRef.current!);
         labelMarkersRef.current[markerData.id] = labelMarker;
       }
-      // Mobile par DP label tap karne se bhi wahi jaankari khule jo pin tap karne se khulti hai.
+      labelMarker.setZIndexOffset(1150);
+      // DP label tap/click karne se bhi wahi side panel khule jo marker se khulta hai.
       labelMarker.off("click");
+      labelMarker.off("mouseover");
+      labelMarker.off("mouseout");
       labelMarker.on("click", (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
         markerData.onClick(e);
       });
+      labelMarker.on("mouseover", () => onHoverInfoRef.current?.({ kind: "dp", id: markerData.id }));
+      labelMarker.on("mouseout", () => onHoverInfoRef.current?.(null));
     }
   }, [markers, selectedMarkerId]);
 
@@ -612,16 +631,23 @@ export function Map({
           (marker as unknown as { __iconKey?: string }).__iconKey = towerKey;
         }
       } else {
-        marker = L.marker(tower.position as L.LatLngExpression, { icon })
-          .addTo(mapRef.current!)
-          .on("click", (e: L.LeafletMouseEvent) => {
-            L.DomEvent.stopPropagation(e.originalEvent);
-            onTowerClick(tower, e);
-          })
-          .on("mouseover", () => setHoveredMarkerId(`tower-${tower.id}`))
-          .on("mouseout", () => setHoveredMarkerId(null));
+        marker = L.marker(tower.position as L.LatLngExpression, {
+          icon,
+          zIndexOffset: 1100,
+        }).addTo(mapRef.current!);
         towerMarkersRef.current[tower.id] = marker;
       }
+      marker.setZIndexOffset(1100);
+      marker.off("click");
+      marker.off("mouseover");
+      marker.off("mouseout");
+      marker.on("click", (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
+        onTowerClick(tower, e);
+      });
+      marker.on("mouseover", () => onHoverInfoRef.current?.({ kind: "tower", id: tower.id }));
+      marker.on("mouseout", () => onHoverInfoRef.current?.(null));
 
       // Tower label
       let labelMarker = towerLabelMarkersRef.current[tower.id];
@@ -639,17 +665,24 @@ export function Map({
           icon: labelIcon,
           interactive: true,
           keyboard: false,
+          zIndexOffset: 1150,
         }).addTo(mapRef.current!);
         towerLabelMarkersRef.current[tower.id] = labelMarker;
       }
-      // Mobile par Tower label tap karne se bhi Tower jaankari khule.
+      labelMarker.setZIndexOffset(1150);
+      // Tower label tap/click karne se bhi Tower side panel khule.
       labelMarker.off("click");
+      labelMarker.off("mouseover");
+      labelMarker.off("mouseout");
       labelMarker.on("click", (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
         onTowerClick(tower, e);
       });
+      labelMarker.on("mouseover", () => onHoverInfoRef.current?.({ kind: "tower", id: tower.id }));
+      labelMarker.on("mouseout", () => onHoverInfoRef.current?.(null));
     }
-  }, [towers]);
+  }, [towers, onTowerClick]);
 
   // Update cable routes
   useEffect(() => {
@@ -697,11 +730,11 @@ export function Map({
         }
         L.DomEvent.stopPropagation(e.originalEvent);
         setHoveredRouteId(null);
+        onHoverInfoRef.current?.(null);
         onCableRouteClickRef.current({ id: route.id });
       };
       const handleRouteMouseOver = () => {
         if (
-          selectedRouteIdRef.current ||
           editingRouteIdRef.current ||
           measuringRef.current ||
           drawingCableRouteRef.current ||
@@ -709,16 +742,24 @@ export function Map({
           addingMarkerRef.current
         ) {
           setHoveredRouteId(null);
+          onHoverInfoRef.current?.(null);
           return;
         }
         setHoveredRouteId(route.id);
+        if (!selectedRouteIdRef.current) {
+          onHoverInfoRef.current?.({ kind: "route", id: route.id });
+        }
       };
-      const handleRouteMouseOut = () => setHoveredRouteId(null);
+      const handleRouteMouseOut = () => {
+        setHoveredRouteId(null);
+        onHoverInfoRef.current?.(null);
+      };
 
+      const isRouteActive = selectedRouteId === route.id || hoveredRouteId === route.id;
       let polyline = cablePolylinesRef.current[route.id];
       if (polyline) {
         polyline.setLatLngs(latLngs);
-        polyline.setStyle({ color, weight: 3, opacity: 0.9 });
+        polyline.setStyle({ color, weight: isRouteActive ? 6 : 3, opacity: 1 });
         polyline.off("click");
         polyline.off("mouseover");
         polyline.off("mouseout");
@@ -728,9 +769,10 @@ export function Map({
       } else {
         polyline = L.polyline(latLngs, {
           color,
-          weight: 3,
-          opacity: 0.9,
+          weight: isRouteActive ? 6 : 3,
+          opacity: 1,
           smoothFactor: 1,
+          className: "cable-route-line",
         })
           .addTo(mapRef.current!)
           .on("click", handleRouteClick)
@@ -752,9 +794,10 @@ export function Map({
       } else {
         hitPolyline = L.polyline(latLngs, {
           color,
-          weight: 22,
+          weight: 28,
           opacity: 0.01,
           smoothFactor: 1,
+          className: "cable-route-hit",
         })
           .addTo(mapRef.current!)
           .on("click", handleRouteClick)
@@ -782,18 +825,28 @@ export function Map({
           label.setLatLng(midPoint);
           label.setIcon(createDistanceLabel(distanceText, route.franchise));
         } else {
-          label = L.marker(midPoint, { zIndexOffset: 1000,
+          label = L.marker(midPoint, {
+            zIndexOffset: 1050,
             icon: createDistanceLabel(distanceText, route.franchise),
-            interactive: false,
+            interactive: true,
+            keyboard: false,
           }).addTo(mapRef.current!);
           distanceLabelsRef.current[route.id] = label;
         }
+        label.setZIndexOffset(1050);
+        // 261m/255m dabbe par click/tap karne se bhi wahi line panel khule.
+        label.off("click");
+        label.off("mouseover");
+        label.off("mouseout");
+        label.on("click", handleRouteClick);
+        label.on("mouseover", handleRouteMouseOver);
+        label.on("mouseout", handleRouteMouseOut);
       } else if (label) {
         mapRef.current?.removeLayer(label);
         delete distanceLabelsRef.current[route.id];
       }
     }
-  }, [cableRoutes, mapReady, editingRouteId]);
+  }, [cableRoutes, mapReady, editingRouteId, selectedRouteId, hoveredRouteId]);
 
   // Route preview + draggable point markers for Owner edit/extend
   useEffect(() => {
@@ -963,8 +1016,7 @@ export function Map({
         const isFirst = index === 0;
         const isLast = index === measurePoints.length - 1;
         const pointNumber = index + 1;
-        const pointLabel = measurePointLabels?.[index];
-        const markerSize = isFirst || isLast ? 16 : 12;
+        const markerSize = isFirst || isLast ? 12 : 10;
         const markerBorder = 2;
 
         const marker = L.marker([lat, lng], {
@@ -982,7 +1034,7 @@ export function Map({
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: ${isFirst || isLast ? '9px' : '8px'};
+                font-size: ${isFirst || isLast ? '8px' : '7px'};
                 font-weight: 700;
                 color: white;
                 font-family: monospace;
@@ -1001,56 +1053,13 @@ export function Map({
             iconSize: [markerSize, markerSize],
             iconAnchor: [markerSize / 2, markerSize / 2],
           }),
-          zIndexOffset: 1000,
+          // DP/Tower bade box marker (1100) ke neeche rahe, unhe dhake nahi.
+          zIndexOffset: 900,
           interactive: false,
         }).addTo(mapRef.current!);
 
         measurePointMarkersRef.current.push(marker);
 
-        // Add label next to the point marker
-        if (pointLabel && pointLabel.type === "tower") {
-          const typeColors = { tower: "#10b981", dp: "#f59e0b", road: "#a855f7" };
-          const typeIcons = { tower: "🗼", dp: "📍", road: "🛣️" };
-          const labelColor = typeColors[pointLabel.type] || "#a855f7";
-          const typeIcon = typeIcons[pointLabel.type] || "🛣️";
-
-          const labelText = pointLabel.name;
-          const labelWidth = Math.min(320, Math.max(150, labelText.length * 7 + 44));
-          const mapWidth = mapRef.current!.getSize().x;
-          const pointX = mapRef.current!.latLngToContainerPoint([lat, lng]).x;
-          const clampedCenterX = Math.max(labelWidth / 2 + 4, Math.min(pointX, mapWidth - labelWidth / 2 - 4));
-          const labelAnchorX = labelWidth / 2 + (pointX - clampedCenterX);
-          const labelMarker = L.marker([lat, lng], {
-            icon: L.divIcon({
-              className: "measure-point-label",
-              html: `
-                <style>.measure-point-label,.measure-total-label,.measure-segment-label{background:transparent!important;border:none!important;overflow:visible!important;text-align:center}</style>
-                <div style="
-                  background: rgba(15, 23, 42, 0.95);
-                  color: white;
-                  padding: 4px 8px;
-                  border-radius: 4px;
-                  font-size: 11px;
-                  font-weight: 500;
-                  font-family: monospace;
-                  box-shadow: 0 2px 8px rgba(0,0,0,0.5);
-                  pointer-events: none;
-                  white-space: nowrap;
-                  display: inline-block;
-                  border: 2px solid ${labelColor};
-                ">
-                  <span style="color: ${labelColor}; margin-right: 4px;">${typeIcon}</span>
-                  ${labelText}
-                </div>
-              `,
-              iconSize: [labelWidth, 30],
-              iconAnchor: [labelAnchorX, 30],
-            }),
-            interactive: false,
-          }).addTo(mapRef.current!);
-
-          measurePointMarkersRef.current.push(labelMarker);
-        }
       });
 
       // Add segment length labels
@@ -1092,7 +1101,7 @@ export function Map({
                 iconAnchor: [estimatedWidth / 2, 24],
               }),
               interactive: false,
-              zIndexOffset: 1000,
+              zIndexOffset: 950,
             }).addTo(mapRef.current!);
 
             measureSegmentLabelsRef.current.push(label);
@@ -1100,42 +1109,6 @@ export function Map({
         });
       }
 
-      // Add total length label at the last point
-      if (measurePoints.length >= 2 && totalMeasureLength !== undefined) {
-        const lastPoint = latLngs[latLngs.length - 1];
-        const totalWidth = 170;
-        const totalMapWidth = mapRef.current.getSize().x;
-        const totalPointX = mapRef.current.latLngToContainerPoint(lastPoint as L.LatLngExpression).x;
-        const totalClampedCenterX = Math.max(totalWidth / 2 + 4, Math.min(totalPointX, totalMapWidth - totalWidth / 2 - 4));
-        const totalAnchorX = totalWidth / 2 + (totalPointX - totalClampedCenterX);
-        measureTotalLabelRef.current = L.marker(lastPoint, {
-          icon: L.divIcon({
-            className: "measure-total-label",
-            html: `
-              <div style="
-                background: linear-gradient(135deg, #a855f7, #7c3aed);
-                color: white;
-                padding: 6px 10px;
-                border-radius: 6px;
-                font-size: 12px;
-                font-weight: 700;
-                font-family: monospace;
-                box-shadow: 0 4px 12px rgba(168, 85, 247, 0.5);
-                pointer-events: none;
-                white-space: nowrap;
-                display: inline-block; text-align: center;
-                border: 2px solid white;
-              ">
-                Total: ${totalMeasureLength.toLocaleString()} m
-              </div>
-            `,
-            iconSize: [totalWidth, 36],
-            iconAnchor: [totalAnchorX, 36],
-          }),
-          interactive: false,
-          zIndexOffset: 1100,
-        }).addTo(mapRef.current!);
-      }
     }
 
     return () => {
@@ -1169,162 +1142,12 @@ export function Map({
     }
   }, [center, zoom]);
 
-  const hoveredMarker = markers.find((m) => m.id === hoveredMarkerId);
-  const hoveredTower = towers.find((t) => `tower-${t.id}` === hoveredMarkerId);
-  const hoveredRoute =
-    selectedRouteId || editingRouteId
-      ? undefined
-      : cableRoutes.find((r) => r.id === hoveredRouteId);
-
-  const tooltipPositionRef = useRef<{ x: number; y: number } | null>(null);
-  const [tooltipPosition, setTooltipPosition] = useState<{ x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    if (mapRef.current) {
-      let point: L.Point | null = null;
-      if (hoveredMarker) {
-        point = mapRef.current.latLngToContainerPoint(hoveredMarker.position as L.LatLngExpression);
-      } else if (hoveredTower) {
-        point = mapRef.current.latLngToContainerPoint(hoveredTower.position as L.LatLngExpression);
-      } else if (hoveredRoute && hoveredRoute.coordinates.length > 0) {
-        const midIndex = Math.floor(hoveredRoute.coordinates.length / 2);
-        const [lng, lat] = hoveredRoute.coordinates[midIndex];
-        point = mapRef.current.latLngToContainerPoint([lat, lng]);
-      }
-
-      if (point) {
-        const newPos = { x: point.x, y: point.y };
-        if (!tooltipPositionRef.current ||
-            Math.abs(tooltipPositionRef.current.x - newPos.x) > 1 ||
-            Math.abs(tooltipPositionRef.current.y - newPos.y) > 1) {
-          tooltipPositionRef.current = newPos;
-          setTooltipPosition(newPos);
-        }
-      } else {
-        tooltipPositionRef.current = null;
-        setTooltipPosition(null);
-      }
-    } else {
-      tooltipPositionRef.current = null;
-      setTooltipPosition(null);
-    }
-  }, [hoveredMarker, hoveredTower, hoveredRoute, mapRef.current]);
-
   return (
     <div
       ref={containerRef}
       className="w-full h-full relative"
       style={{ height: "100%", width: "100%" }}
     >
-      {hoveredMarker && tooltipPosition && (
-        <div
-          className="map-hover-tooltip absolute z-[800] pointer-events-none"
-          style={{
-            left: Math.max(10, Math.min(tooltipPosition.x - 120, window.innerWidth - 250)),
-            top: Math.max(8, Math.min(tooltipPosition.y - 60, window.innerHeight - 300)),
-            transform: "none",
-          }}
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 shadow-xl shadow-black/50 w-[240px] max-w-[calc(100vw-20px)]">
-            <p className="text-xs font-bold text-white mb-1">{hoveredMarker.dp_number}</p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Franchise:</span>{" "}
-              <span className={hoveredMarker.franchise === "GTPL" ? "text-emerald-400" : "text-amber-400"}>
-                {hoveredMarker.franchise}
-              </span>
-            </p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Cable:</span> {hoveredMarker.cable}
-            </p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Input Core:</span> {hoveredMarker.input_core_no}
-            </p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Power:</span> {hoveredMarker.power_dbm} dBm
-            </p>
-            {hoveredMarker.cableMeters !== null && (
-              <p className="text-xs text-slate-300">
-                <span className="font-medium">Cable Length:</span> {Math.round(hoveredMarker.cableMeters)} m
-              </p>
-            )}
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Splitter:</span>{" "}
-              {hoveredMarker.outputs.length > 0
-                ? `1x${hoveredMarker.outputs.length}`
-                : "Nahi laga"}
-            </p>
-            {hoveredMarker.outputs.map((o) => (
-              <p key={o.output_no} className="text-xs text-slate-300">
-                Output {o.output_no} · {o.colour} · {o.power_dbm} dBm
-              </p>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {hoveredTower && tooltipPosition && (
-        <div
-          className="map-hover-tooltip absolute z-[800] pointer-events-none"
-          style={{
-            left: Math.max(10, Math.min(tooltipPosition.x - 120, window.innerWidth - 250)),
-            top: Math.max(8, Math.min(tooltipPosition.y - 60, window.innerHeight - 300)),
-            transform: "none",
-          }}
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 shadow-xl shadow-black/50 w-[240px] max-w-[calc(100vw-20px)]">
-            <p className="text-xs font-bold text-white mb-1">{hoveredTower.name}</p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Franchise:</span>{" "}
-              <span className={hoveredTower.franchise === "GTPL" ? "text-emerald-400" : "text-amber-400"}>
-                {hoveredTower.franchise}
-              </span>
-            </p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Type:</span> Tower / Main Point
-            </p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Lat:</span> {hoveredTower.position[0].toFixed(6)}
-            </p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Lng:</span> {hoveredTower.position[1].toFixed(6)}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {hoveredRoute && tooltipPosition && (
-        <div
-          className="map-hover-tooltip absolute z-[800] pointer-events-none"
-          style={{
-            left: Math.max(10, Math.min(tooltipPosition.x - 120, window.innerWidth - 250)),
-            top: Math.max(8, Math.min(tooltipPosition.y - 60, window.innerHeight - 300)),
-            transform: "none",
-          }}
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 shadow-xl shadow-black/50 w-[240px] max-w-[calc(100vw-20px)]">
-            <p className="text-xs font-bold text-white mb-1">Cable Route</p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Cable:</span> {hoveredRoute.cableName}
-            </p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Franchise:</span>{" "}
-              <span className={hoveredRoute.franchise === "GTPL" ? "text-emerald-400" : "text-amber-400"}>
-                {hoveredRoute.franchise}
-              </span>
-            </p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">Length:</span> {hoveredRoute.lengthMeters} m
-            </p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">From:</span> {hoveredRoute.sourceType === "tower" ? "Tower" : "DP"} ({hoveredRoute.sourceId.slice(0, 8)})
-            </p>
-            <p className="text-xs text-slate-300">
-              <span className="font-medium">To:</span> DP ({hoveredRoute.targetId.slice(0, 8)})
-            </p>
-          </div>
-        </div>
-      )}
-
       {(settingTower || addingMarker) && role === "owner" && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-amber-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse">
           {settingTower ? "Click on map to set Tower location" : "Click on map to place new DP"}

@@ -106,7 +106,7 @@ export function DPDetailPanel({
         {isOwner && (
           <button
             onClick={onMeasure}
-            className="min-h-12 w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-violet-500 sm:hidden"
+            className="min-h-12 w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-violet-500"
           >
             Measure from here
           </button>

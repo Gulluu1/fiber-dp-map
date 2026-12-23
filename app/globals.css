@@ -198,3 +198,8 @@ button:active { transform: scale(0.97); }
     display: none !important;
   }
 }
+/* Saved cable line aur uske meter dabbe par cursor pointer — click se panel khulta hai */
+.cable-route-line,
+.cable-route-hit {
+  cursor: pointer;
+}
