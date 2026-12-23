@@ -200,6 +200,15 @@ button:active { transform: scale(0.97); }
 }
 /* Saved cable line aur uske meter dabbe par cursor pointer — click se panel khulta hai */
 .cable-route-line,
-.cable-route-hit {
+.cable-route-hit,
+.distance-label {
   cursor: pointer;
+}
+/* Meter dabba apni alag upar wali pane mein hai; number kabhi marker ke
+   peeche na chhupe aur Light/Dark dono mein saaf padha jaye. */
+.leaflet-distance-labels-pane {
+  z-index: 660;
+}
+.distance-label {
+  pointer-events: auto !important;
 }

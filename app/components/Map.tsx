@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { routeCentreLatLng, routeLabelRepresentativeIds } from "@/lib/route-label";
 
 interface MapProps {
   center: [number, number];
@@ -221,29 +222,36 @@ function createLabelIcon(dpNumber: string, franchise: "GTPL" | "RADINET", isSele
 
 function createDistanceLabel(text: string, franchise: "GTPL" | "RADINET") {
   const colorDark = franchiseColorDark[franchise];
+  const labelWidth = Math.max(64, Math.round(text.length * 8.5 + 24));
+  const labelHeight = 28;
 
   return L.divIcon({
     className: "distance-label",
     html: `
       <div style="
-        background: rgba(20, 38, 26, 0.95);
+        background: rgba(20, 38, 26, 0.97);
         color: white;
         padding: 4px 9px;
         border-radius: 8px;
         font-size: 12px;
+        line-height: 16px;
         font-weight: 700;
         font-family: monospace;
         border: 2px solid ${colorDark};
-        box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.45);
         cursor: pointer;
         white-space: nowrap;
         text-align: center;
+        width: ${labelWidth}px;
+        height: ${labelHeight}px;
+        box-sizing: border-box;
       ">
         ${text}
       </div>
     `,
-    iconSize: [72, 28],
-    iconAnchor: [36, 34],
+    iconSize: [labelWidth, labelHeight],
+    // Label ka centre hi line ke centre par rahe; endpoint/marker se offset nahi.
+    iconAnchor: [labelWidth / 2, labelHeight / 2],
     popupAnchor: [0, 0],
   });
 }
@@ -421,6 +429,14 @@ export function Map({
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
+
+    // Meter label DP/Tower marker aur unke naam wale dabbon se hamesha upar
+    // rahe. Sirf zIndexOffset kaafi nahi hota kyunki Leaflet marker ki screen
+    // Y position bhi z-index mein jodta hai; alag pane isse pakka karta hai.
+    if (!map.getPane("distance-labels")) {
+      const distanceLabelPane = map.createPane("distance-labels");
+      distanceLabelPane.style.zIndex = "660";
+    }
 
     mapRef.current = map;
     setMapReady(true);
@@ -768,6 +784,10 @@ export function Map({
       }
     }
 
+    // Ek physical line par sirf ek meter label. Exact duplicate ya ulti
+    // geometry wali copy ke liye alag label nahi banega.
+    const labelRepresentativeIds = routeLabelRepresentativeIds(cableRoutes);
+
     for (const route of cableRoutes) {
       const color = franchiseColors[route.franchise];
       const latLngs = route.coordinates.map(([lng, lat]) => [lat, lng] as L.LatLngExpression);
@@ -867,26 +887,36 @@ export function Map({
       hitPolyline.bringToFront();
       polyline.bringToFront();
 
-      // Distance label at midpoint (existing duplicate-label behaviour is unchanged).
+      // Sirf ek meter label, kul lambai ke geometric centre mein. Duplicate
+      // copy ka label hata do; edit ho rahi line ka label bhi hata do taaki
+      // wo draggable point ke upar aakar use roke nahi.
       let label = distanceLabelsRef.current[route.id];
-      if (latLngs.length >= 2) {
-        const midIndex = Math.floor(latLngs.length / 2);
-        const midPoint = latLngs[midIndex];
+      const centrePoint =
+        labelRepresentativeIds.has(route.id) && editingRouteId !== route.id
+          ? routeCentreLatLng(route.coordinates)
+          : null;
+      if (centrePoint) {
         const distanceText = `${route.lengthMeters}m`;
 
         if (label) {
-          label.setLatLng(midPoint);
+          label.setLatLng(centrePoint);
           label.setIcon(createDistanceLabel(distanceText, route.franchise));
+          if (label.options.pane !== "distance-labels") {
+            mapRef.current?.removeLayer(label);
+            label.options.pane = "distance-labels";
+            label.addTo(mapRef.current!);
+          }
         } else {
-          label = L.marker(midPoint, {
-            zIndexOffset: 1050,
+          label = L.marker(centrePoint, {
+            pane: "distance-labels",
+            zIndexOffset: 1000,
             icon: createDistanceLabel(distanceText, route.franchise),
             interactive: true,
             keyboard: false,
           }).addTo(mapRef.current!);
           distanceLabelsRef.current[route.id] = label;
         }
-        label.setZIndexOffset(1050);
+        label.setZIndexOffset(1000);
         // 261m/255m dabbe par click/tap karne se bhi wahi line panel khule.
         label.off("click");
         label.off("mouseover");
