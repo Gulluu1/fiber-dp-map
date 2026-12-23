@@ -50,14 +50,14 @@ export default function LoginPage() {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center">
+      <main className="flex min-h-[calc(100dvh-4rem)] items-center justify-center px-4">
         <p className="text-emerald-900 dark:text-emerald-100">Loading...</p>
       </main>
     );
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-6 py-16">
+    <main className="relative flex min-h-[calc(100dvh-4rem)] items-center justify-center overflow-hidden px-4 py-16 sm:px-6">
       {/* Peach balls */}
       <div
         aria-hidden="true"
@@ -96,7 +96,7 @@ export default function LoginPage() {
         <ThemeSwitch />
       </div>
 
-      <div className="animate-rise relative z-10 w-full max-w-md rounded-[28px] border border-white/50 bg-white/55 px-8 py-10 shadow-2xl shadow-emerald-900/20 backdrop-blur-xl dark:border-white/10 dark:bg-white/10">
+      <div className="animate-rise relative z-10 w-full max-w-md rounded-[28px] border border-white/50 bg-white/55 px-5 py-8 shadow-2xl shadow-emerald-900/20 backdrop-blur-xl dark:border-white/10 dark:bg-white/10 sm:px-8 sm:py-10">
         <div className="mb-8 text-center">
           <div className="animate-logo-pop mx-auto mb-2 flex justify-center text-emerald-900 dark:text-emerald-100">
             <Logo size={88} />
@@ -195,9 +195,9 @@ export default function LoginPage() {
           <div>
             <label htmlFor="captcha" className="mb-2 block text-sm font-semibold text-emerald-900 dark:text-emerald-100">Captcha Code</label>
             <div className="flex items-center gap-3">
-              <span className="select-none rounded-xl bg-emerald-900 px-4 py-3 font-mono text-lg font-bold tracking-[0.3em] text-white line-through decoration-orange-400 decoration-2">{captchaCode || "....."}</span>
-              <button type="button" onClick={loadCaptcha} aria-label="Naya captcha" className="rounded-full px-3 py-2 text-lg font-bold text-emerald-900 hover:bg-emerald-900/10 dark:text-emerald-50">↻</button>
-              <input id="captcha" type="text" value={captchaInput} onChange={(e) => setCaptchaInput(e.target.value.toUpperCase())} placeholder="Code likho" autoComplete="off" required className="w-full rounded-xl border border-emerald-900/20 bg-white/80 px-4 py-3 font-mono uppercase tracking-widest text-emerald-950 outline-none focus:border-emerald-600 dark:bg-white/10 dark:text-emerald-50" />
+              <span className="shrink-0 select-none rounded-xl bg-emerald-900 px-3 py-3 font-mono text-base font-bold tracking-[0.2em] text-white line-through decoration-orange-400 decoration-2 sm:px-4 sm:text-lg sm:tracking-[0.3em]">{captchaCode || "....."}</span>
+              <button type="button" onClick={loadCaptcha} aria-label="Naya captcha" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold text-emerald-900 hover:bg-emerald-900/10 dark:text-emerald-50">↻</button>
+              <input id="captcha" type="text" value={captchaInput} onChange={(e) => setCaptchaInput(e.target.value.toUpperCase())} placeholder="Code likho" autoComplete="off" required className="min-h-12 min-w-0 flex-1 rounded-xl border border-emerald-900/20 bg-white/80 px-3 py-3 font-mono text-base uppercase tracking-widest text-emerald-950 outline-none focus:border-emerald-600 dark:bg-white/10 dark:text-emerald-50 sm:px-4" />
             </div>
           </div>
 
@@ -210,7 +210,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full rounded-full bg-gradient-to-b from-[#2e5a3c] to-[#1e4029] px-8 py-3.5 text-base font-bold text-white shadow-lg shadow-emerald-900/30 transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            className="keep-white-text w-full rounded-full bg-gradient-to-b from-[#2e5a3c] to-[#1e4029] px-8 py-3.5 text-base font-bold text-white shadow-lg shadow-emerald-900/30 transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? "Login ho raha hai..." : "Login"}
           </button>

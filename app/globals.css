@@ -23,6 +23,7 @@ html {
 body {
   background: linear-gradient(135deg, #eef7e6, #d9ecd2 55%, #c4dfc0);
   color: #1c2b1a;
+  overflow-x: hidden;
   transition: background 0.4s ease, color 0.4s ease;
 }
 
@@ -41,7 +42,13 @@ html:not(.dark) .border-slate-700 { border-color: rgba(46, 90, 60, 0.28) !import
 html:not(.dark) .text-white { color: #1c2b1a !important; }
 html:not(.dark) .bg-blue-600.text-white,
 html:not(.dark) .bg-blue-500.text-white,
-html:not(.dark) .bg-blue-700.text-white { color: #ffffff !important; }
+html:not(.dark) .bg-blue-700.text-white,
+html:not(.dark) .bg-emerald-600.text-white,
+html:not(.dark) .bg-emerald-800.text-white,
+html:not(.dark) .bg-emerald-900.text-white,
+html:not(.dark) .bg-red-600.text-white,
+html:not(.dark) .bg-violet-600.text-white,
+html:not(.dark) .keep-white-text { color: #ffffff !important; }
 html:not(.dark) .text-slate-300 { color: #2e4634 !important; }
 html:not(.dark) .text-slate-400 { color: #4a6350 !important; }
 html:not(.dark) .text-slate-500 { color: #5f7a66 !important; }
@@ -119,3 +126,31 @@ button:active { transform: scale(0.97); }
 .map-with-panel { margin-right: 0; } /* mobile: panel neeche, map side mein nahi dhakelna */
 @media (min-width: 640px) { .map-with-panel { margin-right: 440px; } }
 @media (min-width: 1024px) { .map-with-panel { margin-right: 480px; } }
+
+/* Mobile map controls: search khaane aur neeche wali patti se takrayen nahi */
+@media (max-width: 639px) {
+  .leaflet-top.leaflet-left {
+    top: 60px;
+  }
+  .leaflet-bottom.leaflet-right {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  .leaflet-control-attribution {
+    max-width: calc(100vw - 16px);
+    white-space: normal;
+    text-align: right;
+  }
+}
+
+@media (max-width: 767px) {
+  .leaflet-bottom.leaflet-right {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Touch phone par hover box tap ke upar na aaye; jaankari bottom card mein milegi */
+@media (hover: none) {
+  .map-hover-tooltip {
+    display: none !important;
+  }
+}

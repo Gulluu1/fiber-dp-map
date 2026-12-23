@@ -557,10 +557,17 @@ export function Map({
       } else {
         labelMarker = L.marker(markerData.position as L.LatLngExpression, {
           icon: labelIcon,
-          interactive: false,
+          interactive: true,
+          keyboard: false,
         }).addTo(mapRef.current!);
         labelMarkersRef.current[markerData.id] = labelMarker;
       }
+      // Mobile par DP label tap karne se bhi wahi jaankari khule jo pin tap karne se khulti hai.
+      labelMarker.off("click");
+      labelMarker.on("click", (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e.originalEvent);
+        markerData.onClick(e);
+      });
     }
   }, [markers, selectedMarkerId]);
 
@@ -630,10 +637,17 @@ export function Map({
       } else {
         labelMarker = L.marker(tower.position as L.LatLngExpression, {
           icon: labelIcon,
-          interactive: false,
+          interactive: true,
+          keyboard: false,
         }).addTo(mapRef.current!);
         towerLabelMarkersRef.current[tower.id] = labelMarker;
       }
+      // Mobile par Tower label tap karne se bhi Tower jaankari khule.
+      labelMarker.off("click");
+      labelMarker.on("click", (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e.originalEvent);
+        onTowerClick(tower, e);
+      });
     }
   }, [towers]);
 
@@ -1000,6 +1014,12 @@ export function Map({
           const labelColor = typeColors[pointLabel.type] || "#a855f7";
           const typeIcon = typeIcons[pointLabel.type] || "🛣️";
 
+          const labelText = pointLabel.name;
+          const labelWidth = Math.min(320, Math.max(150, labelText.length * 7 + 44));
+          const mapWidth = mapRef.current!.getSize().x;
+          const pointX = mapRef.current!.latLngToContainerPoint([lat, lng]).x;
+          const clampedCenterX = Math.max(labelWidth / 2 + 4, Math.min(pointX, mapWidth - labelWidth / 2 - 4));
+          const labelAnchorX = labelWidth / 2 + (pointX - clampedCenterX);
           const labelMarker = L.marker([lat, lng], {
             icon: L.divIcon({
               className: "measure-point-label",
@@ -1020,11 +1040,11 @@ export function Map({
                   border: 2px solid ${labelColor};
                 ">
                   <span style="color: ${labelColor}; margin-right: 4px;">${typeIcon}</span>
-                  ${pointNumber} - ${pointLabel.name} (${pointLabel.type.toUpperCase()})
+                  ${labelText}
                 </div>
               `,
-              iconSize: [320, 30],
-              iconAnchor: [160, 30],
+              iconSize: [labelWidth, 30],
+              iconAnchor: [labelAnchorX, 30],
             }),
             interactive: false,
           }).addTo(mapRef.current!);
@@ -1083,6 +1103,11 @@ export function Map({
       // Add total length label at the last point
       if (measurePoints.length >= 2 && totalMeasureLength !== undefined) {
         const lastPoint = latLngs[latLngs.length - 1];
+        const totalWidth = 170;
+        const totalMapWidth = mapRef.current.getSize().x;
+        const totalPointX = mapRef.current.latLngToContainerPoint(lastPoint as L.LatLngExpression).x;
+        const totalClampedCenterX = Math.max(totalWidth / 2 + 4, Math.min(totalPointX, totalMapWidth - totalWidth / 2 - 4));
+        const totalAnchorX = totalWidth / 2 + (totalPointX - totalClampedCenterX);
         measureTotalLabelRef.current = L.marker(lastPoint, {
           icon: L.divIcon({
             className: "measure-total-label",
@@ -1104,10 +1129,11 @@ export function Map({
                 Total: ${totalMeasureLength.toLocaleString()} m
               </div>
             `,
-            iconSize: [220, 36],
-            iconAnchor: [110, 36],
+            iconSize: [totalWidth, 36],
+            iconAnchor: [totalAnchorX, 36],
           }),
           interactive: false,
+          zIndexOffset: 1100,
         }).addTo(mapRef.current!);
       }
     }
@@ -1192,7 +1218,7 @@ export function Map({
     >
       {hoveredMarker && tooltipPosition && (
         <div
-          className="absolute z-[800] pointer-events-none"
+          className="map-hover-tooltip absolute z-[800] pointer-events-none"
           style={{
             left: Math.max(10, Math.min(tooltipPosition.x - 120, window.innerWidth - 250)),
             top: Math.max(8, Math.min(tooltipPosition.y - 60, window.innerHeight - 300)),
@@ -1238,7 +1264,7 @@ export function Map({
 
       {hoveredTower && tooltipPosition && (
         <div
-          className="absolute z-[800] pointer-events-none"
+          className="map-hover-tooltip absolute z-[800] pointer-events-none"
           style={{
             left: Math.max(10, Math.min(tooltipPosition.x - 120, window.innerWidth - 250)),
             top: Math.max(8, Math.min(tooltipPosition.y - 60, window.innerHeight - 300)),
@@ -1268,7 +1294,7 @@ export function Map({
 
       {hoveredRoute && tooltipPosition && (
         <div
-          className="absolute z-[800] pointer-events-none"
+          className="map-hover-tooltip absolute z-[800] pointer-events-none"
           style={{
             left: Math.max(10, Math.min(tooltipPosition.x - 120, window.innerWidth - 250)),
             top: Math.max(8, Math.min(tooltipPosition.y - 60, window.innerHeight - 300)),
