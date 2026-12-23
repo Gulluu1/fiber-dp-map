@@ -48,13 +48,32 @@ export default function DPsPage() {
   const [franchiseFilter, setFranchiseFilter] = useState<"ALL" | "GTPL" | "RADINET">("ALL");
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [cableRoutes, setCableRoutes] = useState<Array<{
+    source_type: string;
+    source_id: string;
+    target_type: string;
+    target_id: string;
+  }>>([]);
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    id: string;
+    details: string[];
+    warning: string;
+  } | null>(null);
 
   const fetchDps = async () => {
     try {
-      const res = await fetch("/api/dps");
+      const [res, routesRes] = await Promise.all([
+        fetch("/api/dps", { headers: { "x-user-role": role || "" } }),
+        fetch("/api/cable-routes", { headers: { "x-user-role": role || "" } }),
+      ]);
       const data = await res.json();
+      const routesData = await routesRes.json().catch(() => ({}));
       if (data.dps) {
         setDps(data.dps);
+      }
+      if (routesData.routes) {
+        setCableRoutes(routesData.routes);
       }
     } catch (err) {
       setError("Failed to load DPs");
@@ -77,26 +96,80 @@ export default function DPsPage() {
     });
   }, [dps, search, franchiseFilter]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this DP? This will also delete all its outputs.")) return;
+  const requestDelete = (id: string) => {
+    if (!isOwner) return;
+    const dp = dps.find((item) => item.id === id);
+    const connectedRoutes = cableRoutes.filter(
+      (route) =>
+        (route.source_type === "dp" && route.source_id === id) ||
+        (route.target_type === "dp" && route.target_id === id)
+    );
+    setError("");
+    setSuccessMessage("");
+    setDeleteConfirm({
+      id,
+      details: [
+        dp?.dp_number || "Ye DP",
+        ...(dp ? [`Franchise: ${dp.franchise}`] : []),
+        `Judi cable lines: ${connectedRoutes.length}`,
+      ],
+      warning: connectedRoutes.length
+        ? `Is DP ke saath judi ${connectedRoutes.length} cable line aur saare outputs bhi delete ho jayenge.`
+        : "Delete ke baad ye DP aur uske saare outputs hat jayenge.",
+    });
+  };
 
+  const handleDelete = async (id: string) => {
+    if (!isOwner) return;
+    const connectedRoutes = cableRoutes.filter(
+      (route) =>
+        (route.source_type === "dp" && route.source_id === id) ||
+        (route.target_type === "dp" && route.target_id === id)
+    );
     setIsDeleting(id);
     setError("");
+    setSuccessMessage("");
 
-    const res = await fetch(`/api/dps/${id}`, {
-      method: "DELETE",
-      headers: { "x-user-role": role || "" },
-    });
+    try {
+      const res = await fetch(`/api/dps/${id}`, {
+        method: "DELETE",
+        headers: { "x-user-role": role || "" },
+      });
 
-    if (!res.ok) {
-      const result = await res.json();
+      if (!res.ok) {
+        const result = await res.json().catch(() => ({}));
+        setError(result.error || "DP delete nahi hua. Dobara try karo.");
+        return;
+      }
+
+      setDps((prev) => prev.filter((dp) => dp.id !== id));
+      setCableRoutes((prev) =>
+        prev.filter(
+          (route) =>
+            !(
+              (route.source_type === "dp" && route.source_id === id) ||
+              (route.target_type === "dp" && route.target_id === id)
+            )
+        )
+      );
+      setSuccessMessage(
+        connectedRoutes.length
+          ? `DP aur uski ${connectedRoutes.length} cable line delete ho gayi.`
+          : "DP delete ho gaya."
+      );
+      window.setTimeout(() => setSuccessMessage(""), 4000);
+    } catch {
+      setError("Network error: DP delete nahi hua. Internet check karke dobara try karo.");
+    } finally {
       setIsDeleting(null);
-      setError(result.error || "Failed to delete DP");
-      return;
     }
+  };
 
-    setDps((prev) => prev.filter((dp) => dp.id !== id));
-    setIsDeleting(null);
+  const confirmDelete = () => {
+    if (!deleteConfirm || isDeleting) return;
+    const { id } = deleteConfirm;
+    setDeleteConfirm(null);
+    void handleDelete(id);
   };
 
   if (authLoading) {
@@ -132,6 +205,11 @@ export default function DPsPage() {
       {error && (
         <div className="mb-6 p-4 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400" role="alert">
           {error}
+        </div>
+      )}
+      {successMessage && (
+        <div className="mb-6 p-4 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-300" role="status">
+          {successMessage}
         </div>
       )}
 
@@ -240,7 +318,7 @@ export default function DPsPage() {
                         </Link>
                         {isOwner && (
                           <button
-                            onClick={() => handleDelete(dp.id)}
+                            onClick={() => requestDelete(dp.id)}
                             disabled={isDeleting === dp.id}
                             className="px-3 py-1.5 rounded bg-red-600 text-white text-xs font-medium hover:bg-red-500 transition-colors disabled:opacity-50"
                           >
@@ -260,6 +338,53 @@ export default function DPsPage() {
       <div className="mt-4 text-sm text-slate-500 text-center">
         Showing {filteredDps.length} of {dps.length} DPs
       </div>
+
+      {deleteConfirm && isOwner && (
+        <div
+          className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-950/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dp-delete-confirm-title"
+          onClick={() => {
+            if (!isDeleting) setDeleteConfirm(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-red-500/40 bg-slate-900 p-5 shadow-2xl shadow-black/60"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 id="dp-delete-confirm-title" className="text-xl font-bold text-white">
+              DP delete karein?
+            </h3>
+            <div className="mt-4 space-y-2 rounded-xl border border-slate-700 bg-slate-800/70 p-4">
+              {deleteConfirm.details.map((detail) => (
+                <p key={detail} className="text-base font-semibold leading-snug text-white">
+                  {detail}
+                </p>
+              ))}
+            </div>
+            <p className="mt-4 text-sm leading-relaxed text-red-200">{deleteConfirm.warning}</p>
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirm(null)}
+                disabled={!!isDeleting}
+                className="min-h-12 rounded-xl bg-slate-800 px-4 py-3 text-base font-bold text-white ring-1 ring-slate-600 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                disabled={!!isDeleting}
+                className="min-h-12 rounded-xl bg-red-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isDeleting ? "Delete ho raha hai..." : "Delete karo"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
