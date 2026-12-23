@@ -156,6 +156,8 @@ export default function MapPage() {
   const [measureFormData, setMeasureFormData] = useState<{ sourceType: "tower" | "dp"; sourceId: string; targetType: "tower" | "dp"; targetId: string; cableId: string; coreNumber: number } | null>(null);
   // Hover jaankari map point ke upar nahi, fixed right side card mein dikhti hai.
   const [hoverInfo, setHoverInfo] = useState<{ kind: "dp" | "tower" | "route"; id: string } | null>(null);
+  // DP/Tower par right-click menu: Measure from here + View Info.
+  const [markerMenu, setMarkerMenu] = useState<{ kind: "dp" | "tower"; id: string; x: number; y: number } | null>(null);
   const [mapSearch, setMapSearch] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
 
@@ -679,6 +681,10 @@ export default function MapPage() {
           setDeleteConfirm(null);
           return;
         }
+        if (markerMenu) {
+          setMarkerMenu(null);
+          return;
+        }
         // Cancel all active modes
         if (addingMarker) {
           setAddingMarker(false);
@@ -715,7 +721,7 @@ export default function MapPage() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [addingMarker, settingTower, drawingCableRoute, measuring, cancelDrawCableRoute, cancelMeasure, deleteConfirm]);
+  }, [addingMarker, settingTower, drawingCableRoute, measuring, cancelDrawCableRoute, cancelMeasure, deleteConfirm, markerMenu]);
 
   // Mobile par neeche wala card point ko na dhake, isliye point ko map ke upar wale hisse mein rakho.
   const focusMapPoint = (latitude: number, longitude: number, zoom = 17) => {
@@ -1275,15 +1281,23 @@ export default function MapPage() {
         cableName: cable.name,
         core_number: result.route.core_number ?? formData.coreNumber,
       };
+      const deletedDuplicateIds: string[] = Array.isArray(result.deleted_duplicate_ids)
+        ? result.deleted_duplicate_ids
+        : [];
       setCableRoutes((prev) =>
-        prev.map((route) => (route.id === editingRouteId ? updatedRoute : route))
+        prev
+          .filter((route) => !deletedDuplicateIds.includes(route.id))
+          .map((route) => (route.id === editingRouteId ? updatedRoute : route))
       );
       cancelEditRoute();
       setSelectedRoute(updatedRoute);
       setSuccessMessage(
-        wasExtending
+        (wasExtending
           ? `Line extend ho gayi. Nayi lambai ${updatedRoute.length_meters} m hai.`
-          : `Line save ho gayi. Lambai ${updatedRoute.length_meters} m hai.`
+          : `Line save ho gayi. Lambai ${updatedRoute.length_meters} m hai.`) +
+          (deletedDuplicateIds.length > 0
+            ? ` Isi jagah padi ${deletedDuplicateIds.length} duplicate line bhi saaf ho gayi.`
+            : "")
       );
       window.setTimeout(() => setSuccessMessage(""), 4000);
     } catch {
@@ -1302,6 +1316,15 @@ export default function MapPage() {
     }
     const fromLabel = getRouteEndpointLabel(route, "source");
     const toLabel = getRouteEndpointLabel(route, "target");
+    const duplicateCount = cableRoutes.filter(
+      (item) =>
+        item.source_type === route.source_type &&
+        item.source_id === route.source_id &&
+        item.target_type === route.target_type &&
+        item.target_id === route.target_id &&
+        JSON.stringify(item.route_geometry.coordinates) ===
+          JSON.stringify(route.route_geometry.coordinates)
+    ).length;
     setError("");
     setSuccessMessage("");
     setDeleteConfirm({
@@ -1311,6 +1334,9 @@ export default function MapPage() {
       details: [
         `${fromLabel} se ${toLabel} tak`,
         `Lambai: ${route.length_meters} m`,
+        ...(duplicateCount > 1
+          ? [`Isi jagah ${duplicateCount} ek jaise line padi hain — delete se sab hatengi, line phir nahi dikhegi.`]
+          : []),
       ],
       warning: "Delete ke baad line aur uska meter label map se hat jayega.",
     });
@@ -1333,10 +1359,17 @@ export default function MapPage() {
         setError(result.error || "Line delete nahi hui. Dobara try karo.");
         return;
       }
-      setCableRoutes((prev) => prev.filter((item) => item.id !== routeId));
+      const deletedIds: string[] = Array.isArray(result.deleted_route_ids)
+        ? result.deleted_route_ids
+        : [routeId];
+      setCableRoutes((prev) => prev.filter((item) => !deletedIds.includes(item.id)));
       setSelectedRoute(null);
       if (editingRouteId === routeId) cancelEditRoute();
-      setSuccessMessage("Line delete ho gayi.");
+      setSuccessMessage(
+        deletedIds.length > 1
+          ? `Line delete ho gayi. Isi jagah padi ${deletedIds.length} ek jaise line sab hat gayi.`
+          : "Line delete ho gayi."
+      );
       window.setTimeout(() => setSuccessMessage(""), 4000);
     } catch {
       setError("Network error: line delete nahi hui. Internet check karke dobara try karo.");
@@ -1472,6 +1505,60 @@ export default function MapPage() {
     setSelectedDp(null);
     setSelectedRoute(null);
     setSelectedTower(null);
+  };
+
+  // Right-click menu se Measure / View Info
+  const measureFromMenu = () => {
+    if (!markerMenu || !isOwner) return;
+    const { kind, id } = markerMenu;
+    setMarkerMenu(null);
+    setHoverInfo(null);
+    // Dusre mode band karke measuring saaf shuru karo.
+    setAddingMarker(false);
+    setSettingTower(false);
+    setDrawingCableRoute(false);
+    setShowForm(false);
+    setShowTowerForm(false);
+    setShowCableRouteForm(false);
+    setShowMeasureSaveForm(false);
+    cancelEditRoute();
+    if (!measuring) {
+      setMeasurePoints([]);
+      setMeasurePointLabels([]);
+      setMeasureSegments([]);
+      setTotalMeasureLength(0);
+    }
+    if (kind === "dp") {
+      const dp = dps.find((item) => item.id === id);
+      if (dp) startMeasureFromPoint("dp", dp);
+    } else {
+      const tower = towers.find((item) => item.id === id);
+      if (tower) startMeasureFromPoint("tower", tower);
+    }
+  };
+
+  const viewInfoFromMenu = () => {
+    if (!markerMenu) return;
+    const { kind, id } = markerMenu;
+    setMarkerMenu(null);
+    setHoverInfo(null);
+    if (kind === "dp") {
+      const dp = dps.find((item) => item.id === id);
+      if (dp) {
+        setSelectedDp(dp);
+        setSelectedRoute(null);
+        setSelectedTower(null);
+        focusMapPoint(dp.latitude, dp.longitude, 17);
+      }
+    } else {
+      const tower = towers.find((item) => item.id === id);
+      if (tower) {
+        setSelectedTower(tower);
+        setSelectedDp(null);
+        setSelectedRoute(null);
+        focusMapPoint(tower.latitude, tower.longitude, 17);
+      }
+    }
   };
 
   const handleMapMove = (center: [number, number], zoom: number) => {
@@ -1896,6 +1983,7 @@ export default function MapPage() {
             cableRoutes={routeData}
             onCableRouteClick={selectRoute}
             onHoverInfo={setHoverInfo}
+            onMarkerContextMenu={(info) => setMarkerMenu(info)}
             onTowerClick={selectTower}
             settingTower={settingTower}
             role={role}
@@ -2124,6 +2212,52 @@ export default function MapPage() {
               )}
             </div>
           </div>
+        )}
+
+        {/* DP/Tower right-click menu — Measure from here + View Info */}
+        {markerMenu && (
+          <>
+            <div
+              className="fixed inset-0 z-[1040]"
+              onClick={() => setMarkerMenu(null)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setMarkerMenu(null);
+              }}
+            />
+            <div
+              className="fixed z-[1050] w-60 overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/60"
+              style={{
+                left: Math.max(8, Math.min(markerMenu.x, (typeof window !== "undefined" ? window.innerWidth : 1024) - 248)),
+                top: Math.max(8, Math.min(markerMenu.y, (typeof window !== "undefined" ? window.innerHeight : 768) - 170)),
+              }}
+              role="menu"
+            >
+              <p className="border-b border-slate-800 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-400">
+                {markerMenu.kind === "dp"
+                  ? dps.find((item) => item.id === markerMenu.id)?.dp_number || "DP"
+                  : towers.find((item) => item.id === markerMenu.id)?.name || "Tower"}
+              </p>
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={measureFromMenu}
+                  className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left text-base font-bold text-white transition-colors hover:bg-violet-600"
+                >
+                  <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-600 text-sm font-extrabold text-white">M</span>
+                  Measure from here
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={viewInfoFromMenu}
+                className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left text-base font-bold text-white transition-colors hover:bg-slate-800"
+              >
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-sm font-extrabold text-white">i</span>
+                View Info
+              </button>
+            </div>
+          </>
         )}
 
         {/* In-page delete confirmation (native window.confirm nahi) */}
@@ -2363,7 +2497,9 @@ function EditCableRoutePanel({
   coordinates,
   sourceFranchise,
 }: EditCableRoutePanelProps) {
-  const filteredCables = cables.filter(c => c.franchise === sourceFranchise);
+  // Maujooda cable hamesha list mein rakho — Tower RADINET + DP GTPL jaisi
+  // mili-juli line par cable ki franchise route se alag ho sakti hai.
+  const filteredCables = cables.filter(c => c.franchise === sourceFranchise || c.id === route.cable_id);
   const [cableId, setCableId] = useState(initialData?.cableId || route.cable_id || "");
   const [coreNumber, setCoreNumber] = useState(initialData?.coreNumber || 1);
 
@@ -2461,7 +2597,7 @@ function EditCableRoutePanel({
           >
             {filteredCables.map(cable => (
               <option key={cable.id} value={cable.id}>
-                {cable.name} ({cable.core_count} cores)
+                {cable.name} ({cable.core_count} cores, {cable.franchise})
               </option>
             ))}
           </select>

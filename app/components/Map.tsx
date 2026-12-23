@@ -48,6 +48,8 @@ interface MapProps {
   onCableRouteClick: (route: any) => void;
   // Hover jaankari point ke upar box mein nahi, page ke fixed side card mein jati hai.
   onHoverInfo?: (info: { kind: "dp" | "tower" | "route"; id: string } | null) => void;
+  // DP/Tower par right-click: page par Measure from here + View Info menu khulta hai.
+  onMarkerContextMenu?: (info: { kind: "dp" | "tower"; id: string; x: number; y: number }) => void;
   onTowerClick: (tower: any, e: L.LeafletMouseEvent) => void;
   settingTower: boolean;
   role: "owner" | "engineer" | null;
@@ -292,6 +294,7 @@ export function Map({
   cableRoutes,
   onCableRouteClick,
   onHoverInfo,
+  onMarkerContextMenu,
   onTowerClick,
   settingTower,
   role,
@@ -350,6 +353,8 @@ export function Map({
   const [hoveredRouteId, setHoveredRouteId] = useState<string | null>(null);
   const onHoverInfoRef = useRef(onHoverInfo);
   useEffect(() => { onHoverInfoRef.current = onHoverInfo; }, [onHoverInfo]);
+  const onMarkerContextMenuRef = useRef(onMarkerContextMenu);
+  useEffect(() => { onMarkerContextMenuRef.current = onMarkerContextMenu; }, [onMarkerContextMenu]);
   const [mapReady, setMapReady] = useState(false);
 
   // Keep refs updated with latest props
@@ -548,6 +553,18 @@ export function Map({
       pinMarker.off("click");
       pinMarker.off("mouseover");
       pinMarker.off("mouseout");
+      pinMarker.off("contextmenu");
+      pinMarker.on("contextmenu", (e: L.LeafletMouseEvent) => {
+        e.originalEvent.preventDefault();
+        L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
+        onMarkerContextMenuRef.current?.({
+          kind: "dp",
+          id: markerData.id,
+          x: e.originalEvent.clientX,
+          y: e.originalEvent.clientY,
+        });
+      });
       pinMarker.on("click", (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
         onHoverInfoRef.current?.(null);
@@ -580,6 +597,18 @@ export function Map({
       labelMarker.off("click");
       labelMarker.off("mouseover");
       labelMarker.off("mouseout");
+      labelMarker.off("contextmenu");
+      labelMarker.on("contextmenu", (e: L.LeafletMouseEvent) => {
+        e.originalEvent.preventDefault();
+        L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
+        onMarkerContextMenuRef.current?.({
+          kind: "dp",
+          id: markerData.id,
+          x: e.originalEvent.clientX,
+          y: e.originalEvent.clientY,
+        });
+      });
       labelMarker.on("click", (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
         onHoverInfoRef.current?.(null);
@@ -641,6 +670,18 @@ export function Map({
       marker.off("click");
       marker.off("mouseover");
       marker.off("mouseout");
+      marker.off("contextmenu");
+      marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
+        e.originalEvent.preventDefault();
+        L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
+        onMarkerContextMenuRef.current?.({
+          kind: "tower",
+          id: tower.id,
+          x: e.originalEvent.clientX,
+          y: e.originalEvent.clientY,
+        });
+      });
       marker.on("click", (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
         onHoverInfoRef.current?.(null);
@@ -674,6 +715,18 @@ export function Map({
       labelMarker.off("click");
       labelMarker.off("mouseover");
       labelMarker.off("mouseout");
+      labelMarker.off("contextmenu");
+      labelMarker.on("contextmenu", (e: L.LeafletMouseEvent) => {
+        e.originalEvent.preventDefault();
+        L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
+        onMarkerContextMenuRef.current?.({
+          kind: "tower",
+          id: tower.id,
+          x: e.originalEvent.clientX,
+          y: e.originalEvent.clientY,
+        });
+      });
       labelMarker.on("click", (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
         onHoverInfoRef.current?.(null);

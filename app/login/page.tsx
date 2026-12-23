@@ -100,7 +100,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative flex min-h-[calc(100dvh-4rem)] items-center justify-center overflow-hidden px-4 py-16 sm:px-6">
+    <main className="relative flex min-h-[calc(100dvh-4rem)] items-center justify-center overflow-x-clip px-4 py-8 sm:px-6 sm:py-12">
       {/* Peach balls */}
       <div
         aria-hidden="true"
@@ -139,10 +139,10 @@ export default function LoginPage() {
         <ThemeSwitch />
       </div>
 
-      <div className="animate-rise relative z-10 w-full max-w-md rounded-[28px] border border-white/50 bg-white/55 px-5 py-8 shadow-2xl shadow-emerald-900/20 backdrop-blur-xl dark:border-white/10 dark:bg-white/10 sm:px-8 sm:py-10">
-        <div className="mb-8 text-center">
+      <div className="animate-rise relative z-10 w-full max-w-md rounded-[28px] border border-emerald-900/15 bg-white/90 px-5 py-7 shadow-2xl shadow-emerald-900/25 dark:border-white/15 dark:bg-[#14261a]/95 sm:px-8 sm:py-8">
+        <div className="mb-6 text-center">
           <div className="animate-logo-pop mx-auto mb-2 flex justify-center text-emerald-900 dark:text-emerald-100">
-            <Logo size={88} />
+            <Logo size={72} />
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-emerald-950 dark:text-white">
             Balaji Telecom
@@ -175,7 +175,7 @@ export default function LoginPage() {
                 placeholder="XXXX-XXXX"
                 required
                 autoFocus
-                className="w-full rounded-2xl border border-emerald-900/20 bg-white/80 px-4 py-4 text-center font-mono text-2xl font-bold tracking-[0.3em] text-emerald-950 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/30 dark:bg-white/10 dark:text-white"
+                className="w-full rounded-2xl border border-emerald-900/25 bg-white px-4 py-4 text-center font-mono text-2xl font-bold tracking-[0.3em] text-emerald-950 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/30 dark:bg-white/10 dark:text-white"
               />
             ) : (
               <input
@@ -191,7 +191,7 @@ export default function LoginPage() {
                 placeholder="------"
                 required
                 autoFocus
-                className="w-full rounded-2xl border border-emerald-900/20 bg-white/80 px-4 py-4 text-center font-mono text-3xl font-bold tracking-[0.4em] text-emerald-950 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/30 dark:bg-white/10 dark:text-white"
+                className="w-full rounded-2xl border border-emerald-900/25 bg-white px-4 py-4 text-center font-mono text-3xl font-bold tracking-[0.4em] text-emerald-950 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/30 dark:bg-white/10 dark:text-white"
               />
             )}
             {error && (
@@ -242,7 +242,7 @@ export default function LoginPage() {
               type="text"
               value="Balajitelecom"
               readOnly
-              className="w-full rounded-2xl border border-emerald-900/10 bg-white/70 px-4 py-3 text-emerald-950 outline-none dark:border-white/10 dark:bg-white/10 dark:text-white"
+              className="w-full rounded-2xl border border-emerald-900/25 bg-white px-4 py-3 text-emerald-950 outline-none dark:border-white/10 dark:bg-white/10 dark:text-white"
             />
           </div>
 
@@ -259,7 +259,7 @@ export default function LoginPage() {
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-2xl border border-emerald-900/10 bg-white/70 px-4 py-3 pr-12 text-emerald-950 placeholder-emerald-900/40 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/30 dark:border-white/10 dark:bg-white/10 dark:text-white dark:placeholder-emerald-100/40"
+                className="w-full rounded-2xl border border-emerald-900/25 bg-white px-4 py-3 pr-12 text-emerald-950 placeholder-emerald-900/40 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/30 dark:border-white/10 dark:bg-white/10 dark:text-white dark:placeholder-emerald-100/40"
                 placeholder="Enter password"
                 autoComplete="current-password"
                 required
@@ -318,7 +318,7 @@ export default function LoginPage() {
             <div className="flex items-center gap-3">
               <span className="shrink-0 select-none rounded-xl bg-emerald-900 px-3 py-3 font-mono text-base font-bold tracking-[0.2em] text-white line-through decoration-orange-400 decoration-2 sm:px-4 sm:text-lg sm:tracking-[0.3em]">{captchaCode || "....."}</span>
               <button type="button" onClick={loadCaptcha} aria-label="Naya captcha" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold text-emerald-900 hover:bg-emerald-900/10 dark:text-emerald-50">↻</button>
-              <input id="captcha" type="text" value={captchaInput} onChange={(e) => setCaptchaInput(e.target.value.toUpperCase())} placeholder="Code likho" autoComplete="off" required autoFocus className="min-h-12 min-w-0 flex-1 rounded-xl border border-emerald-900/20 bg-white/80 px-3 py-3 font-mono text-base uppercase tracking-widest text-emerald-950 outline-none focus:border-emerald-600 dark:bg-white/10 dark:text-emerald-50 sm:px-4" />
+              <input id="captcha" type="text" value={captchaInput} onChange={(e) => setCaptchaInput(e.target.value.toUpperCase())} placeholder="Code likho" autoComplete="off" required autoFocus className="min-h-12 min-w-0 flex-1 rounded-xl border border-emerald-900/25 bg-white px-3 py-3 font-mono text-base uppercase tracking-widest text-emerald-950 outline-none focus:border-emerald-600 dark:bg-white/10 dark:text-emerald-50 sm:px-4" />
             </div>
           </div>
           )}
@@ -348,7 +348,7 @@ export default function LoginPage() {
         </form>
         )}
 
-        <p className="mt-6 text-center text-sm">
+        <p className="mt-5 border-t border-emerald-900/10 pt-4 text-center text-sm dark:border-white/10">
           <Link
             href="/forgot-password"
             className="font-semibold text-emerald-800 underline-offset-4 hover:underline dark:text-emerald-200"

@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import {
+  cableAllowedForRoute,
+  deleteRouteWithDuplicates,
+  deleteStaleDuplicatesAfterEdit,
+} from "@/lib/cable-route-duplicates";
 
 function getSupabaseAdmin() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -258,13 +263,18 @@ export async function PUT(request: NextRequest) {
     const nextCableId = cable_id || currentRoute.cable_id;
     const { data: cable, error: cableError } = await supabase
       .from("cables")
-      .select("id, core_count")
+      .select("id, core_count, franchise")
       .eq("id", nextCableId)
-      .eq("franchise", currentRoute.franchise)
       .single();
 
     if (cableError || !cable) {
-      return NextResponse.json({ error: "Cable not found or franchise mismatch" }, { status: 404 });
+      return NextResponse.json({ error: "Cable nahi mili. Cable dobara chuno." }, { status: 404 });
+    }
+    if (!(await cableAllowedForRoute(supabase, currentRoute, cable))) {
+      return NextResponse.json(
+        { error: "Ye cable is line ki franchise se match nahi karti. Dusri cable chuno." },
+        { status: 400 }
+      );
     }
 
     const routeCoreNumber =
@@ -307,8 +317,11 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "Route not found" }, { status: 404 });
     }
 
+    const deletedDuplicateIds = await deleteStaleDuplicatesAfterEdit(supabase, currentRoute);
+
     return NextResponse.json({
       route: { ...data, core_number: data.route_geometry?.core_number ?? routeCoreNumber },
+      deleted_duplicate_ids: deletedDuplicateIds,
     });
   } catch (err) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
@@ -328,20 +341,30 @@ export async function DELETE(request: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
+    const { data: route, error: routeError } = await supabase
       .from("cable_routes")
-      .delete()
+      .select("id, source_type, source_id, target_type, target_id, route_geometry")
       .eq("id", id)
-      .select("id");
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-    if (!data || data.length === 0) {
+      .single();
+    if (routeError || !route) {
       return NextResponse.json({ error: "Route not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, deleted_route_count: data.length });
+    // Ek jaise duplicate route bhi saath hatao, warna delete ke baad
+    // neeche wali copy se wahi line phir dikhti rahegi.
+    const { deletedIds, error } = await deleteRouteWithDuplicates(supabase, route);
+    if (error) {
+      return NextResponse.json({ error }, { status: 500 });
+    }
+    if (deletedIds.length === 0) {
+      return NextResponse.json({ error: "Route not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      deleted_route_count: deletedIds.length,
+      deleted_route_ids: deletedIds,
+    });
   } catch (err) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
