@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ThemeSwitch } from "@/app/providers/ThemeProvider";
@@ -8,7 +8,7 @@ import { Logo } from "@/app/components/Logo";
 import Link from "next/link";
 
 export default function LoginPage() {
-  const { login, isLoading } = useAuth();
+  const { login, verifyTotp, isLoading } = useAuth();
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -17,6 +17,12 @@ export default function LoginPage() {
   const [captchaCode, setCaptchaCode] = useState("");
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaInput, setCaptchaInput] = useState("");
+  // step: password -> captcha (Authenticator OFF) ya totp (Authenticator ON)
+  const [step, setStep] = useState<"password" | "captcha" | "totp">("password");
+  const [challengeToken, setChallengeToken] = useState("");
+  const [codeInput, setCodeInput] = useState("");
+  const [useBackupCode, setUseBackupCode] = useState(false);
+
   const loadCaptcha = async () => {
     try {
       const res = await fetch("/api/auth/captcha");
@@ -26,26 +32,63 @@ export default function LoginPage() {
       setCaptchaInput("");
     } catch { setCaptchaCode(""); }
   };
-  useEffect(() => { loadCaptcha(); }, []);
+
+  const goDashboard = () => {
+    router.push("/dashboard");
+    router.refresh();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setIsSubmitting(true);
-
     try {
-      const success = await login(password, captchaInput, captchaToken);
-      if (success) {
-        router.push("/dashboard");
-        router.refresh();
+      const result =
+        step === "captcha"
+          ? await login(password, captchaInput, captchaToken)
+          : await login(password);
+      if (result.status === "ok") {
+        goDashboard();
+      } else if (result.status === "totp") {
+        setChallengeToken(result.challengeToken);
+        setCodeInput("");
+        setUseBackupCode(false);
+        setStep("totp");
+      } else if (result.status === "captcha") {
+        setCaptchaCode(result.code);
+        setCaptchaToken(result.token);
+        setCaptchaInput("");
+        setStep("captcha");
       } else {
-        setError("Galat password ya captcha"); loadCaptcha();
+        setError(result.message);
+        if (step === "captcha") loadCaptcha();
       }
-    } catch {
-      setError("Galat password");
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setIsSubmitting(true);
+    try {
+      const result = await verifyTotp(challengeToken, codeInput.trim());
+      if (result.status === "ok") {
+        goDashboard();
+      } else if (result.status === "error") {
+        setError(result.message);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const backToPassword = () => {
+    setStep("password");
+    setError("");
+    setCodeInput("");
+    setCaptchaInput("");
   };
 
   if (isLoading) {
@@ -109,6 +152,83 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {step === "totp" ? (
+          <form onSubmit={handleVerifyCode} className="space-y-5">
+            <div className="text-center">
+              <p className="text-base font-bold text-emerald-950 dark:text-white">
+                Authenticator Code Likho
+              </p>
+              <p className="mt-1 text-sm text-emerald-900/70 dark:text-emerald-100/70">
+                {useBackupCode
+                  ? "Kagaz par likha backup code dalo. Ek code sirf ek baar chalega."
+                  : "Google Authenticator app mein Balaji Telecom ke neeche dikh raha 6 number ka code dalo."}
+              </p>
+            </div>
+            {useBackupCode ? (
+              <input
+                id="backupCode"
+                type="text"
+                autoComplete="off"
+                maxLength={9}
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                placeholder="XXXX-XXXX"
+                required
+                autoFocus
+                className="w-full rounded-2xl border border-emerald-900/20 bg-white/80 px-4 py-4 text-center font-mono text-2xl font-bold tracking-[0.3em] text-emerald-950 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/30 dark:bg-white/10 dark:text-white"
+              />
+            ) : (
+              <input
+                id="totpCode"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={codeInput}
+                onChange={(e) =>
+                  setCodeInput(e.target.value.replace(/\D/g, "").slice(0, 6))
+                }
+                placeholder="------"
+                required
+                autoFocus
+                className="w-full rounded-2xl border border-emerald-900/20 bg-white/80 px-4 py-4 text-center font-mono text-3xl font-bold tracking-[0.4em] text-emerald-950 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/30 dark:bg-white/10 dark:text-white"
+              />
+            )}
+            {error && (
+              <p className="text-center text-sm font-medium text-red-600 dark:text-red-400" role="alert">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={
+                isSubmitting ||
+                (useBackupCode
+                  ? codeInput.replace(/[^A-Z0-9]/gi, "").length !== 8
+                  : codeInput.length !== 6)
+              }
+              className="keep-white-text w-full rounded-full bg-gradient-to-b from-[#2e5a3c] to-[#1e4029] px-8 py-3.5 text-base font-bold text-white shadow-lg shadow-emerald-900/30 transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSubmitting ? "Check ho raha hai..." : "Code Verify karke Login"}
+            </button>
+            <div className="flex items-center justify-between text-sm font-semibold">
+              <button
+                type="button"
+                onClick={backToPassword}
+                className="text-emerald-800 underline-offset-4 hover:underline dark:text-emerald-200"
+              >
+                ← Wapas
+              </button>
+              <button
+                type="button"
+                onClick={() => { setUseBackupCode(!useBackupCode); setCodeInput(""); setError(""); }}
+                className="text-emerald-800 underline-offset-4 hover:underline dark:text-emerald-200"
+              >
+                {useBackupCode ? "Authenticator code use karo" : "Backup code use karo"}
+              </button>
+            </div>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label
@@ -192,14 +312,16 @@ export default function LoginPage() {
           </div>
 
 
+          {step === "captcha" && (
           <div>
             <label htmlFor="captcha" className="mb-2 block text-sm font-semibold text-emerald-900 dark:text-emerald-100">Captcha Code</label>
             <div className="flex items-center gap-3">
               <span className="shrink-0 select-none rounded-xl bg-emerald-900 px-3 py-3 font-mono text-base font-bold tracking-[0.2em] text-white line-through decoration-orange-400 decoration-2 sm:px-4 sm:text-lg sm:tracking-[0.3em]">{captchaCode || "....."}</span>
               <button type="button" onClick={loadCaptcha} aria-label="Naya captcha" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold text-emerald-900 hover:bg-emerald-900/10 dark:text-emerald-50">↻</button>
-              <input id="captcha" type="text" value={captchaInput} onChange={(e) => setCaptchaInput(e.target.value.toUpperCase())} placeholder="Code likho" autoComplete="off" required className="min-h-12 min-w-0 flex-1 rounded-xl border border-emerald-900/20 bg-white/80 px-3 py-3 font-mono text-base uppercase tracking-widest text-emerald-950 outline-none focus:border-emerald-600 dark:bg-white/10 dark:text-emerald-50 sm:px-4" />
+              <input id="captcha" type="text" value={captchaInput} onChange={(e) => setCaptchaInput(e.target.value.toUpperCase())} placeholder="Code likho" autoComplete="off" required autoFocus className="min-h-12 min-w-0 flex-1 rounded-xl border border-emerald-900/20 bg-white/80 px-3 py-3 font-mono text-base uppercase tracking-widest text-emerald-950 outline-none focus:border-emerald-600 dark:bg-white/10 dark:text-emerald-50 sm:px-4" />
             </div>
           </div>
+          )}
 
           {error && (
             <p className="text-center text-sm font-medium text-red-600 dark:text-red-400" role="alert">
@@ -214,7 +336,17 @@ export default function LoginPage() {
           >
             {isSubmitting ? "Login ho raha hai..." : "Login"}
           </button>
+          {step === "captcha" && (
+            <button
+              type="button"
+              onClick={backToPassword}
+              className="w-full text-center text-sm font-semibold text-emerald-800 underline-offset-4 hover:underline dark:text-emerald-200"
+            >
+              ← Wapas
+            </button>
+          )}
         </form>
+        )}
 
         <p className="mt-6 text-center text-sm">
           <Link

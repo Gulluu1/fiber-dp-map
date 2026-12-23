@@ -12,9 +12,20 @@ import { useRouter } from "next/navigation";
 
 type Role = "owner" | "engineer" | null;
 
+export type LoginResult =
+  | { status: "ok" }
+  | { status: "totp"; challengeToken: string }
+  | { status: "captcha"; code: string; token: string }
+  | { status: "error"; message: string };
+
 interface AuthContextType {
   role: Role;
-  login: (password: string, captcha: string, captchaToken: string) => Promise<boolean>;
+  login: (
+    password: string,
+    captcha?: string,
+    captchaToken?: string
+  ) => Promise<LoginResult>;
+  verifyTotp: (challengeToken: string, code: string) => Promise<LoginResult>;
   logout: () => void;
   isLoading: boolean;
 }
@@ -73,7 +84,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 
-  const login = async (password: string, captcha: string, captchaToken: string): Promise<boolean> => {
+  const startSession = (userRole: Role) => {
+    setRole(userRole);
+    sessionStorage.setItem("userRole", userRole as string);
+    lastActivityRef.current = Date.now();
+  };
+
+  const login = async (
+    password: string,
+    captcha?: string,
+    captchaToken?: string
+  ): Promise<LoginResult> => {
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -83,20 +104,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const data = await res.json();
       if (!res.ok) {
-        return false;
+        return { status: "error", message: data.error || "Galat password" };
       }
-
-      setRole(data.role);
-      sessionStorage.setItem("userRole", data.role);
-      lastActivityRef.current = Date.now();
-      return true;
+      // Authenticator ON: session abhi nahi, pehle code verify hoga
+      if (data.totp_required) {
+        return { status: "totp", challengeToken: data.challenge_token };
+      }
+      // Authenticator OFF: captcha screen
+      if (data.captcha_required) {
+        return { status: "captcha", code: data.code, token: data.token };
+      }
+      startSession(data.role);
+      return { status: "ok" };
     } catch {
-      return false;
+      return { status: "error", message: "Network error. Phir try karo." };
+    }
+  };
+
+  const verifyTotp = async (
+    challengeToken: string,
+    code: string
+  ): Promise<LoginResult> => {
+    try {
+      const res = await fetch("/api/auth/totp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challenge_token: challengeToken, code }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { status: "error", message: data.error || "Code galat hai" };
+      }
+      startSession(data.role);
+      return { status: "ok" };
+    } catch {
+      return { status: "error", message: "Network error. Phir try karo." };
     }
   };
 
   return (
-    <AuthContext.Provider value={{ role, login, logout, isLoading }}>
+    <AuthContext.Provider value={{ role, login, verifyTotp, logout, isLoading }}>
       {children}
     </AuthContext.Provider>
   );
