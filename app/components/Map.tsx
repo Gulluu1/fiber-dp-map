@@ -53,6 +53,7 @@ interface MapProps {
   drawingCableRoute?: boolean;
   cableRouteSource?: { type: "tower" | "dp"; id: string; position: [number, number]; franchise: "GTPL" | "RADINET" } | null;
   cableRoutePoints?: [number, number][];
+  selectedRouteId?: string | null;
   // Cable route editing props
   editingRouteId?: string | null;
   editingRouteCoords?: [number, number][] | null;
@@ -296,6 +297,7 @@ export function Map({
   drawingCableRoute,
   cableRouteSource,
   cableRoutePoints,
+  selectedRouteId,
   editingRouteId,
   editingRouteCoords,
   routeEditMode,
@@ -319,6 +321,7 @@ export function Map({
   const cablePolylinesRef = useRef<Record<string, L.Polyline>>({});
   const cableHitPolylinesRef = useRef<Record<string, L.Polyline>>({});
   const editingPreviewPolylineRef = useRef<L.Polyline | null>(null);
+  const editingPreviewHitPolylineRef = useRef<L.Polyline | null>(null);
   const distanceLabelsRef = useRef<Record<string, L.Marker>>({});
   const drawingPolylineRef = useRef<L.Polyline | null>(null);
   const routePointMarkersRef = useRef<Record<string, L.Marker[]>>({});
@@ -334,6 +337,7 @@ export function Map({
   const settingTowerRef = useRef(settingTower);
   const measuringRef = useRef(measuring);
   const roleRef = useRef(role);
+  const selectedRouteIdRef = useRef(selectedRouteId);
   const editingRouteIdRef = useRef(editingRouteId);
   const editingRouteCoordsRef = useRef<[number, number][] | null | undefined>(undefined);
   const drawingCableRouteRef = useRef(drawingCableRoute);
@@ -353,7 +357,12 @@ export function Map({
   useEffect(() => { settingTowerRef.current = settingTower; }, [settingTower]);
   useEffect(() => { measuringRef.current = measuring; }, [measuring]);
   useEffect(() => { roleRef.current = role; }, [role]);
+  useEffect(() => { selectedRouteIdRef.current = selectedRouteId; }, [selectedRouteId]);
   useEffect(() => { editingRouteIdRef.current = editingRouteId; }, [editingRouteId]);
+  // Panel khula ho ya Edit/Extend chal raha ho to chhota Cable Route hover box band rakho.
+  useEffect(() => {
+    if (selectedRouteId || editingRouteId) setHoveredRouteId(null);
+  }, [selectedRouteId, editingRouteId]);
   useEffect(() => { editingRouteCoordsRef.current = editingRouteCoords; }, [editingRouteCoords]);
   useEffect(() => { drawingCableRouteRef.current = drawingCableRoute; }, [drawingCableRoute]);
   useEffect(() => { routeEditModeRef.current = routeEditMode; }, [routeEditMode]);
@@ -673,15 +682,35 @@ export function Map({
           return;
         }
         L.DomEvent.stopPropagation(e.originalEvent);
+        setHoveredRouteId(null);
         onCableRouteClickRef.current({ id: route.id });
       };
+      const handleRouteMouseOver = () => {
+        if (
+          selectedRouteIdRef.current ||
+          editingRouteIdRef.current ||
+          measuringRef.current ||
+          drawingCableRouteRef.current ||
+          settingTowerRef.current ||
+          addingMarkerRef.current
+        ) {
+          setHoveredRouteId(null);
+          return;
+        }
+        setHoveredRouteId(route.id);
+      };
+      const handleRouteMouseOut = () => setHoveredRouteId(null);
 
       let polyline = cablePolylinesRef.current[route.id];
       if (polyline) {
         polyline.setLatLngs(latLngs);
         polyline.setStyle({ color, weight: 3, opacity: 0.9 });
         polyline.off("click");
+        polyline.off("mouseover");
+        polyline.off("mouseout");
         polyline.on("click", handleRouteClick);
+        polyline.on("mouseover", handleRouteMouseOver);
+        polyline.on("mouseout", handleRouteMouseOut);
       } else {
         polyline = L.polyline(latLngs, {
           color,
@@ -691,8 +720,8 @@ export function Map({
         })
           .addTo(mapRef.current!)
           .on("click", handleRouteClick)
-          .on("mouseover", () => setHoveredRouteId(route.id))
-          .on("mouseout", () => setHoveredRouteId(null));
+          .on("mouseover", handleRouteMouseOver)
+          .on("mouseout", handleRouteMouseOut);
         cablePolylinesRef.current[route.id] = polyline;
       }
 
@@ -701,7 +730,11 @@ export function Map({
       if (hitPolyline) {
         hitPolyline.setLatLngs(latLngs);
         hitPolyline.off("click");
+        hitPolyline.off("mouseover");
+        hitPolyline.off("mouseout");
         hitPolyline.on("click", handleRouteClick);
+        hitPolyline.on("mouseover", handleRouteMouseOver);
+        hitPolyline.on("mouseout", handleRouteMouseOut);
       } else {
         hitPolyline = L.polyline(latLngs, {
           color,
@@ -711,10 +744,16 @@ export function Map({
         })
           .addTo(mapRef.current!)
           .on("click", handleRouteClick)
-          .on("mouseover", () => setHoveredRouteId(route.id))
-          .on("mouseout", () => setHoveredRouteId(null));
+          .on("mouseover", handleRouteMouseOver)
+          .on("mouseout", handleRouteMouseOut);
         cableHitPolylinesRef.current[route.id] = hitPolyline;
       }
+      const routeLayersInteractive = !editingRouteId;
+      [polyline, hitPolyline].forEach((layer) => {
+        layer.options.interactive = routeLayersInteractive;
+        const path = (layer as unknown as { _path?: SVGElement })._path;
+        if (path) path.style.pointerEvents = routeLayersInteractive ? "" : "none";
+      });
       hitPolyline.bringToFront();
       polyline.bringToFront();
 
@@ -740,7 +779,7 @@ export function Map({
         delete distanceLabelsRef.current[route.id];
       }
     }
-  }, [cableRoutes, mapReady]);
+  }, [cableRoutes, mapReady, editingRouteId]);
 
   // Route preview + draggable point markers for Owner edit/extend
   useEffect(() => {
@@ -750,6 +789,10 @@ export function Map({
       if (editingPreviewPolylineRef.current) {
         mapRef.current?.removeLayer(editingPreviewPolylineRef.current);
         editingPreviewPolylineRef.current = null;
+      }
+      if (editingPreviewHitPolylineRef.current) {
+        mapRef.current?.removeLayer(editingPreviewHitPolylineRef.current);
+        editingPreviewHitPolylineRef.current = null;
       }
       Object.values(routePointMarkersRef.current).forEach((markers) =>
         markers.forEach((marker) => mapRef.current?.removeLayer(marker))
@@ -781,7 +824,7 @@ export function Map({
     preview.bringToFront();
 
     if (routeEditMode === "edit") {
-      preview.on("click", (e: L.LeafletMouseEvent) => {
+      const handlePreviewClick = (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
         let minDist = Infinity;
         let insertIndex = 1;
@@ -793,7 +836,19 @@ export function Map({
           }
         }
         onAddRoutePointRef.current?.(editingRouteId, insertIndex, [e.latlng.lng, e.latlng.lat]);
-      });
+      };
+      preview.on("click", handlePreviewClick);
+      const previewHit = L.polyline(latLngs, {
+        color,
+        weight: 24,
+        opacity: 0.01,
+        lineCap: "round",
+        lineJoin: "round",
+      }).addTo(mapRef.current);
+      previewHit.on("click", handlePreviewClick);
+      editingPreviewHitPolylineRef.current = previewHit;
+      previewHit.bringToFront();
+      preview.bringToFront();
     }
 
     const markers: L.Marker[] = [];
@@ -1090,7 +1145,10 @@ export function Map({
 
   const hoveredMarker = markers.find((m) => m.id === hoveredMarkerId);
   const hoveredTower = towers.find((t) => `tower-${t.id}` === hoveredMarkerId);
-  const hoveredRoute = cableRoutes.find((r) => r.id === hoveredRouteId);
+  const hoveredRoute =
+    selectedRouteId || editingRouteId
+      ? undefined
+      : cableRoutes.find((r) => r.id === hoveredRouteId);
 
   const tooltipPositionRef = useRef<{ x: number; y: number } | null>(null);
   const [tooltipPosition, setTooltipPosition] = useState<{ x: number; y: number } | null>(null);

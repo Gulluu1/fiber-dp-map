@@ -105,6 +105,13 @@ export default function MapPage() {
   const [editingTower, setEditingTower] = useState<Tower | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    kind: "route" | "dp" | "tower";
+    id: string;
+    title: string;
+    details: string[];
+    warning: string;
+  } | null>(null);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [addingMarker, setAddingMarker] = useState(false);
@@ -376,7 +383,7 @@ export default function MapPage() {
     setIsSubmitting(false);
   };
 
-  const handleDeleteDp = async (id: string) => {
+  const requestDeleteDp = (id: string) => {
     if (!isOwner) return;
     const dp = dps.find((item) => item.id === id);
     const connectedRoutes = cableRoutes.filter(
@@ -384,10 +391,30 @@ export default function MapPage() {
         (route.source_type === "dp" && route.source_id === id) ||
         (route.target_type === "dp" && route.target_id === id)
     );
-    const routeText = connectedRoutes.length
-      ? ` Is DP se judi ${connectedRoutes.length} cable line bhi delete ho jayegi.`
-      : "";
-    if (!confirm(`Kya aap ${dp?.dp_number || "ye DP"} delete karna chahte hain?${routeText}`)) return;
+    setError("");
+    setSuccessMessage("");
+    setDeleteConfirm({
+      kind: "dp",
+      id,
+      title: "DP delete karein?",
+      details: [
+        dp?.dp_number || "Ye DP",
+        ...(dp ? [`Franchise: ${dp.franchise}`] : []),
+        `Judi cable lines: ${connectedRoutes.length}`,
+      ],
+      warning: connectedRoutes.length
+        ? `Is DP ke saath judi ${connectedRoutes.length} cable line bhi delete ho jayegi.`
+        : "Delete ke baad ye DP map se hat jayega.",
+    });
+  };
+
+  const handleDeleteDp = async (id: string) => {
+    if (!isOwner) return;
+    const connectedRoutes = cableRoutes.filter(
+      (route) =>
+        (route.source_type === "dp" && route.source_id === id) ||
+        (route.target_type === "dp" && route.target_id === id)
+    );
 
     setIsDeleting(id);
     setError("");
@@ -436,16 +463,38 @@ export default function MapPage() {
     setError("");
   };
 
-  const handleDeleteTower = async (id: string) => {
+  const requestDeleteTower = (id: string) => {
     if (!isOwner) return;
     const tower = towers.find((item) => item.id === id);
     const connectedRoutes = cableRoutes.filter(
-      (route) => route.source_type === "tower" && route.source_id === id
+      (route) =>
+        (route.source_type === "tower" && route.source_id === id) ||
+        ((route.target_type as string) === "tower" && route.target_id === id)
     );
-    const routeText = connectedRoutes.length
-      ? ` Is Tower se judi ${connectedRoutes.length} cable line bhi delete ho jayegi.`
-      : "";
-    if (!confirm(`Kya aap ${tower?.name || "ye Tower"} delete karna chahte hain?${routeText}`)) return;
+    setError("");
+    setSuccessMessage("");
+    setDeleteConfirm({
+      kind: "tower",
+      id,
+      title: "Tower delete karein?",
+      details: [
+        tower?.name || "Ye Tower",
+        ...(tower ? [`Franchise: ${tower.franchise}`] : []),
+        `Judi cable lines: ${connectedRoutes.length}`,
+      ],
+      warning: connectedRoutes.length
+        ? `Is Tower ke saath judi ${connectedRoutes.length} cable line bhi delete ho jayegi.`
+        : "Delete ke baad ye Tower map se hat jayega.",
+    });
+  };
+
+  const handleDeleteTower = async (id: string) => {
+    if (!isOwner) return;
+    const connectedRoutes = cableRoutes.filter(
+      (route) =>
+        (route.source_type === "tower" && route.source_id === id) ||
+        ((route.target_type as string) === "tower" && route.target_id === id)
+    );
 
     setIsDeleting(id);
     setError("");
@@ -463,7 +512,13 @@ export default function MapPage() {
       }
       setTowers((prev) => prev.filter((item) => item.id !== id));
       setCableRoutes((prev) =>
-        prev.filter((route) => !(route.source_type === "tower" && route.source_id === id))
+        prev.filter(
+          (route) =>
+            !(
+              (route.source_type === "tower" && route.source_id === id) ||
+              ((route.target_type as string) === "tower" && route.target_id === id)
+            )
+        )
       );
       setSelectedTower(null);
       setSelectedRoute(null);
@@ -612,6 +667,10 @@ export default function MapPage() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (deleteConfirm) {
+          setDeleteConfirm(null);
+          return;
+        }
         // Cancel all active modes
         if (addingMarker) {
           setAddingMarker(false);
@@ -650,7 +709,7 @@ export default function MapPage() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [addingMarker, settingTower, drawingCableRoute, measuring, cancelDrawCableRoute, cancelMeasure]);
+  }, [addingMarker, settingTower, drawingCableRoute, measuring, cancelDrawCableRoute, cancelMeasure, deleteConfirm]);
 
   // Context menu handlers for measure mode
   const handleMeasureFromHere = () => {
@@ -1147,19 +1206,31 @@ export default function MapPage() {
     }
   };
 
-  const handleDeleteRoute = async (routeId: string) => {
+  const requestDeleteRoute = (routeId: string) => {
     if (!isOwner) return;
     const route = cableRoutes.find((item) => item.id === routeId) || selectedRoute;
-    const fromLabel = route ? getRouteEndpointLabel(route, "source") : "Source";
-    const toLabel = route ? getRouteEndpointLabel(route, "target") : "DP";
-    const lengthText = route ? `${route.length_meters} m` : "";
-    if (
-      !confirm(
-        `Kya aap ye line delete karna chahte hain?\n${fromLabel} se ${toLabel} tak${lengthText ? ` • ${lengthText}` : ""}\nDelete ke baad line aur uska meter label map se hat jayega.`
-      )
-    ) {
+    if (!route) {
+      setError("Line nahi mili. Map par line dobara chuno.");
       return;
     }
+    const fromLabel = getRouteEndpointLabel(route, "source");
+    const toLabel = getRouteEndpointLabel(route, "target");
+    setError("");
+    setSuccessMessage("");
+    setDeleteConfirm({
+      kind: "route",
+      id: routeId,
+      title: "Line delete karein?",
+      details: [
+        `${fromLabel} se ${toLabel} tak`,
+        `Lambai: ${route.length_meters} m`,
+      ],
+      warning: "Delete ke baad line aur uska meter label map se hat jayega.",
+    });
+  };
+
+  const handleDeleteRoute = async (routeId: string) => {
+    if (!isOwner) return;
 
     setIsDeleting(routeId);
     setError("");
@@ -1184,6 +1255,20 @@ export default function MapPage() {
       setError("Network error: line delete nahi hui. Internet check karke dobara try karo.");
     } finally {
       setIsDeleting(null);
+    }
+  };
+
+  const confirmDelete = () => {
+    if (!deleteConfirm || isDeleting) return;
+    const { kind, id } = deleteConfirm;
+    // Dialog pehle band karo taaki success/error message saaf dikhe.
+    setDeleteConfirm(null);
+    if (kind === "route") {
+      void handleDeleteRoute(id);
+    } else if (kind === "dp") {
+      void handleDeleteDp(id);
+    } else {
+      void handleDeleteTower(id);
     }
   };
 
@@ -1589,6 +1674,7 @@ export default function MapPage() {
             drawingCableRoute={drawingCableRoute}
             cableRouteSource={cableRouteSource}
             cableRoutePoints={cableRoutePoints}
+            selectedRouteId={selectedRoute?.id || null}
             editingRouteId={editingRouteId}
             editingRouteCoords={editingRouteCoords}
             routeEditMode={routeEditMode}
@@ -1755,7 +1841,7 @@ export default function MapPage() {
                       if (selectedDp) startEditDp(selectedDp);
                     }}
                     onDelete={() => {
-                      if (selectedDp) handleDeleteDp(selectedDp.id);
+                      if (selectedDp) requestDeleteDp(selectedDp.id);
                     }}
                     isDeleting={isDeleting === selectedDp?.id}
                   />
@@ -1778,7 +1864,7 @@ export default function MapPage() {
                       if (selectedRoute) startExtendRoute(selectedRoute, end);
                     }}
                     onDelete={() => {
-                      if (selectedRoute) handleDeleteRoute(selectedRoute.id);
+                      if (selectedRoute) requestDeleteRoute(selectedRoute.id);
                     }}
                     isDeleting={isDeleting === selectedRoute.id}
                     isOwner={isOwner}
@@ -1796,7 +1882,7 @@ export default function MapPage() {
                       if (selectedTower) handleEditTower(selectedTower);
                     }}
                     onDelete={() => {
-                      if (selectedTower) handleDeleteTower(selectedTower.id);
+                      if (selectedTower) requestDeleteTower(selectedTower.id);
                     }}
                     isOwner={isOwner}
                   />
@@ -1820,6 +1906,54 @@ export default function MapPage() {
             onMeasureFromHere={handleMeasureFromHere}
             onViewInfo={handleViewInfo}
           />
+        )}
+
+        {/* In-page delete confirmation (native window.confirm nahi) */}
+        {deleteConfirm && isOwner && (
+          <div
+            className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-950/70 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-confirm-title"
+            onClick={() => {
+              if (!isDeleting) setDeleteConfirm(null);
+            }}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl border border-red-500/40 bg-slate-900 p-5 shadow-2xl shadow-black/60"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <h3 id="delete-confirm-title" className="text-xl font-bold text-white">
+                {deleteConfirm.title}
+              </h3>
+              <div className="mt-4 space-y-2 rounded-xl border border-slate-700 bg-slate-800/70 p-4">
+                {deleteConfirm.details.map((detail) => (
+                  <p key={detail} className="text-base font-semibold leading-snug text-white">
+                    {detail}
+                  </p>
+                ))}
+              </div>
+              <p className="mt-4 text-sm leading-relaxed text-red-200">{deleteConfirm.warning}</p>
+              <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirm(null)}
+                  disabled={!!isDeleting}
+                  className="min-h-12 rounded-xl bg-slate-800 px-4 py-3 text-base font-bold text-white ring-1 ring-slate-600 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmDelete}
+                  disabled={!!isDeleting}
+                  className="min-h-12 rounded-xl bg-red-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isDeleting ? "Delete ho raha hai..." : "Delete karo"}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Error/Success toast */}
