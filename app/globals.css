@@ -53,6 +53,50 @@ html:not(.dark) .text-slate-300 { color: #2e4634 !important; }
 html:not(.dark) .text-slate-400 { color: #4a6350 !important; }
 html:not(.dark) .text-slate-500 { color: #5f7a66 !important; }
 
+/* Contrast fix (23 Dec): aadhe-pardarshi dark card/panel light mein halke kaanch
+   bano, warna gehra text aur number rang mein ghul jate the */
+html:not(.dark) .bg-slate-900\/50 { background-color: rgba(255, 255, 255, 0.78) !important; }
+html:not(.dark) .bg-slate-900\/70 { background-color: rgba(255, 255, 255, 0.86) !important; }
+html:not(.dark) .bg-slate-900\/95 { background-color: rgba(255, 255, 255, 0.96) !important; }
+html:not(.dark) .bg-slate-800\/50 { background-color: rgba(255, 255, 255, 0.88) !important; }
+html:not(.dark) .bg-slate-800\/70 { background-color: rgba(255, 255, 255, 0.9) !important; }
+html:not(.dark) .border-slate-600 { border-color: rgba(46, 90, 60, 0.35) !important; }
+
+/* Contrast fix: dark ke liye bane halke rang light mein gehre karo,
+   taaki number/naam/sandesh halke card par saaf padhe jayen */
+html:not(.dark) .text-slate-200 { color: #2e4634 !important; }
+html:not(.dark) .text-emerald-50,
+html:not(.dark) .text-emerald-100,
+html:not(.dark) .text-emerald-200,
+html:not(.dark) .text-emerald-300,
+html:not(.dark) .text-green-400 { color: #166534 !important; }
+html:not(.dark) .text-emerald-400 { color: #15803d !important; }
+html:not(.dark) .text-amber-100,
+html:not(.dark) .text-amber-200,
+html:not(.dark) .text-amber-300 { color: #92400e !important; }
+html:not(.dark) .text-amber-400 { color: #b45309 !important; }
+html:not(.dark) .text-red-200,
+html:not(.dark) .text-red-300,
+html:not(.dark) .text-red-400 { color: #b91c1c !important; }
+html:not(.dark) .text-violet-300,
+html:not(.dark) .text-violet-400 { color: #6d28d9 !important; }
+html:not(.dark) .text-purple-400 { color: #7e22ce !important; }
+html:not(.dark) .text-cyan-400 { color: #0e7490 !important; }
+html:not(.dark) .text-blue-300,
+html:not(.dark) .text-blue-400 { color: #2e5a3c !important; }
+html:not(.dark) .hover\:text-blue-300:hover,
+html:not(.dark) .hover\:text-white:hover { color: #1c2b1a !important; }
+html:not(.dark) .placeholder-slate-500::placeholder { color: #5f7a66 !important; opacity: 1; }
+
+/* Contrast fix: dark mein panel ghana karo taaki satellite map ke upar bhi
+   number/naam saaf dikhen; chhote label aur halke karo */
+html.dark .bg-slate-900\/50 { background-color: rgba(20, 38, 26, 0.94) !important; }
+html.dark .bg-slate-900\/70 { background-color: rgba(20, 38, 26, 0.96) !important; }
+html.dark .bg-slate-800\/50 { background-color: rgba(29, 51, 37, 0.94) !important; }
+html.dark .bg-slate-800\/70 { background-color: rgba(29, 51, 37, 0.96) !important; }
+html.dark .text-slate-500 { color: #a8c3ae !important; }
+html.dark .placeholder-slate-500::placeholder { color: #9db8a2 !important; opacity: 1; }
+
 /* Animation */
 @keyframes slide-up {
   from { opacity: 0; transform: translateY(20px); }
