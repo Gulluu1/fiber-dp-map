@@ -50,7 +50,7 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { coordinates, cable_id } = body;
+    const { coordinates, cable_id, core_number } = body;
 
     if (!coordinates || !Array.isArray(coordinates) || coordinates.length < 2) {
       return NextResponse.json({ error: "coordinates array required (min 2 points)" }, { status: 400 });
@@ -61,7 +61,7 @@ export async function PUT(
         return NextResponse.json({ error: "Each coordinate must be [lng, lat]" }, { status: 400 });
       }
       const [lng, lat] = coord;
-      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
         return NextResponse.json({ error: "Invalid coordinate values" }, { status: 400 });
       }
     }
@@ -71,7 +71,7 @@ export async function PUT(
     // Get current route to check franchise
     const { data: currentRoute, error: routeError } = await supabase
       .from("cable_routes")
-      .select("franchise")
+      .select("*")
       .eq("id", id)
       .single();
 
@@ -79,25 +79,38 @@ export async function PUT(
       return NextResponse.json({ error: "Route not found" }, { status: 404 });
     }
 
+    const nextCableId = cable_id || currentRoute.cable_id;
+    const { data: cable, error: cableError } = await supabase
+      .from("cables")
+      .select("id, core_count")
+      .eq("id", nextCableId)
+      .eq("franchise", currentRoute.franchise)
+      .single();
+
+    if (cableError || !cable) {
+      return NextResponse.json({ error: "Cable not found or franchise mismatch" }, { status: 404 });
+    }
+
+    const routeCoreNumber =
+      core_number === undefined
+        ? currentRoute.route_geometry?.core_number ?? 1
+        : Number(core_number);
+    if (!Number.isInteger(routeCoreNumber) || routeCoreNumber < 1 || routeCoreNumber > cable.core_count) {
+      return NextResponse.json(
+        { error: `Core number must be between 1 and ${cable.core_count}` },
+        { status: 400 }
+      );
+    }
+
     const updateData: any = {
-      route_geometry: { type: "LineString", coordinates },
+      route_geometry: {
+        type: "LineString",
+        coordinates,
+        core_number: routeCoreNumber,
+      },
       length_meters: calculateRouteLength(coordinates as [number, number][]),
     };
-
-    if (cable_id) {
-      // Verify cable exists and matches route franchise
-      const { data: cable, error: cableError } = await supabase
-        .from("cables")
-        .select("id")
-        .eq("id", cable_id)
-        .eq("franchise", currentRoute.franchise)
-        .single();
-
-      if (cableError || !cable) {
-        return NextResponse.json({ error: "Cable not found or franchise mismatch" }, { status: 404 });
-      }
-      updateData.cable_id = cable_id;
-    }
+    if (cable_id) updateData.cable_id = cable_id;
 
     const { data, error } = await supabase
       .from("cable_routes")
@@ -114,7 +127,9 @@ export async function PUT(
       return NextResponse.json({ error: "Route not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ route: data });
+    return NextResponse.json({
+      route: { ...data, core_number: data.route_geometry?.core_number ?? routeCoreNumber },
+    });
   } catch (err) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
@@ -130,14 +145,18 @@ export async function DELETE(
   const { id } = await params;
 
   const supabase = getSupabaseAdmin();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("cable_routes")
     .delete()
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+  if (!data || data.length === 0) {
+    return NextResponse.json({ error: "Route not found" }, { status: 404 });
+  }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, deleted_route_count: data.length });
 }

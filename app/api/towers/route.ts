@@ -148,16 +148,46 @@ export async function DELETE(request: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
-    const { error } = await supabase
+
+    const { data: tower, error: towerLookupError } = await supabase
+      .from("tower_points")
+      .select("id")
+      .eq("id", id)
+      .maybeSingle();
+    if (towerLookupError) {
+      return NextResponse.json({ error: towerLookupError.message }, { status: 500 });
+    }
+    if (!tower) {
+      return NextResponse.json({ error: "Tower not found" }, { status: 404 });
+    }
+
+    const { data: deletedRoutes, error: routeDeleteError } = await supabase
+      .from("cable_routes")
+      .delete()
+      .eq("source_type", "tower")
+      .eq("source_id", id)
+      .select("id");
+    if (routeDeleteError) {
+      return NextResponse.json({ error: routeDeleteError.message }, { status: 500 });
+    }
+
+    const { data: deletedTower, error } = await supabase
       .from("tower_points")
       .delete()
-      .eq("id", id);
+      .eq("id", id)
+      .select("id");
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+    if (!deletedTower || deletedTower.length === 0) {
+      return NextResponse.json({ error: "Tower not found" }, { status: 404 });
+    }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({
+      success: true,
+      deleted_route_count: deletedRoutes?.length || 0,
+    });
   } catch (err) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }

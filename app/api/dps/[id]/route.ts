@@ -110,11 +110,55 @@ export async function DELETE(
   const { id } = await params;
 
   const supabase = getSupabaseAdmin();
-  const { error } = await supabase.from("dps").delete().eq("id", id);
+
+  const { data: dp, error: dpLookupError } = await supabase
+    .from("dps")
+    .select("id")
+    .eq("id", id)
+    .maybeSingle();
+  if (dpLookupError) {
+    return NextResponse.json({ error: dpLookupError.message }, { status: 500 });
+  }
+  if (!dp) {
+    return NextResponse.json({ error: "DP not found" }, { status: 404 });
+  }
+
+  const { data: deletedSourceRoutes, error: sourceRouteDeleteError } = await supabase
+    .from("cable_routes")
+    .delete()
+    .eq("source_type", "dp")
+    .eq("source_id", id)
+    .select("id");
+  if (sourceRouteDeleteError) {
+    return NextResponse.json({ error: sourceRouteDeleteError.message }, { status: 500 });
+  }
+
+  const { data: deletedTargetRoutes, error: targetRouteDeleteError } = await supabase
+    .from("cable_routes")
+    .delete()
+    .eq("target_type", "dp")
+    .eq("target_id", id)
+    .select("id");
+  if (targetRouteDeleteError) {
+    return NextResponse.json({ error: targetRouteDeleteError.message }, { status: 500 });
+  }
+
+  const { data: deletedDp, error } = await supabase
+    .from("dps")
+    .delete()
+    .eq("id", id)
+    .select("id");
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+  if (!deletedDp || deletedDp.length === 0) {
+    return NextResponse.json({ error: "DP not found" }, { status: 404 });
+  }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({
+    success: true,
+    deleted_route_count:
+      (deletedSourceRoutes?.length || 0) + (deletedTargetRoutes?.length || 0),
+  });
 }

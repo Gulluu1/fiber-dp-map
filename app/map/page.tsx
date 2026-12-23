@@ -72,7 +72,9 @@ interface CableRoute {
   route_geometry: {
     type: "LineString";
     coordinates: [number, number][];
+    core_number?: number;
   };
+  core_number?: number | null;
   length_meters: number;
   created_at: string;
 }
@@ -123,6 +125,9 @@ export default function MapPage() {
   const [editingRouteCoords, setEditingRouteCoords] = useState<[number, number][] | null>(null);
   const [editingRoute, setEditingRoute] = useState<CableRoute | null>(null);
   const [editRouteFormData, setEditRouteFormData] = useState<{ cableId: string; coreNumber: number } | null>(null);
+  const [routeEditMode, setRouteEditMode] = useState<"edit" | "extend" | null>(null);
+  const [extendRouteEnd, setExtendRouteEnd] = useState<"source" | "target" | null>(null);
+  const [routeEditHistory, setRouteEditHistory] = useState<[number, number][][]>([]);
 
   // Measure tool state
   const [measuring, setMeasuring] = useState(false);
@@ -199,7 +204,7 @@ export default function MapPage() {
       if (routesData.routes) {
         const routesWithCableName = routesData.routes.map((r: CableRoute) => ({
           ...r,
-          cableName: cables.find(c => c.id === r.cable_id)?.name || "Unknown Cable",
+          cableName: cablesData.cables?.find((c: Cable) => c.id === r.cable_id)?.name || r.cableName || "Unknown Cable",
         }));
         setCableRoutes(routesWithCableName);
       }
@@ -208,7 +213,7 @@ export default function MapPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [cables, role]);
+  }, [role]);
 
   useEffect(() => {
     if (!authLoading) {
@@ -229,7 +234,11 @@ export default function MapPage() {
     if (!isOwner) return;
     // Close context menu on map click
     setContextMenu(null);
-    if (measuring) {
+    if (editingRouteId && routeEditMode === "extend") {
+      handleExtendRouteMapClick(lat, lng);
+    } else if (editingRouteId) {
+      return;
+    } else if (measuring) {
       handleMeasureMapClick(lat, lng);
     } else if (drawingCableRoute && !showCableRouteForm) {
       handleCableRouteMapClick(lat, lng);
@@ -368,26 +377,55 @@ export default function MapPage() {
   };
 
   const handleDeleteDp = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this DP?")) return;
+    if (!isOwner) return;
+    const dp = dps.find((item) => item.id === id);
+    const connectedRoutes = cableRoutes.filter(
+      (route) =>
+        (route.source_type === "dp" && route.source_id === id) ||
+        (route.target_type === "dp" && route.target_id === id)
+    );
+    const routeText = connectedRoutes.length
+      ? ` Is DP se judi ${connectedRoutes.length} cable line bhi delete ho jayegi.`
+      : "";
+    if (!confirm(`Kya aap ${dp?.dp_number || "ye DP"} delete karna chahte hain?${routeText}`)) return;
 
     setIsDeleting(id);
     setError("");
+    setSuccessMessage("");
 
-    const res = await fetch(`/api/dps/${id}`, {
-      method: "DELETE",
-      headers: { "x-user-role": role || "" },
-    });
-
-    if (!res.ok) {
-      const result = await res.json();
+    try {
+      const res = await fetch(`/api/dps/${id}`, {
+        method: "DELETE",
+        headers: { "x-user-role": role || "" },
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(result.error || "DP delete nahi hua. Dobara try karo.");
+        return;
+      }
+      setDps((prev) => prev.filter((item) => item.id !== id));
+      setCableRoutes((prev) =>
+        prev.filter(
+          (route) =>
+            !(
+              (route.source_type === "dp" && route.source_id === id) ||
+              (route.target_type === "dp" && route.target_id === id)
+            )
+        )
+      );
+      setSelectedDp(null);
+      setSelectedRoute(null);
+      setSuccessMessage(
+        connectedRoutes.length
+          ? `DP aur uski ${connectedRoutes.length} cable line delete ho gayi.`
+          : "DP delete ho gaya."
+      );
+      window.setTimeout(() => setSuccessMessage(""), 4000);
+    } catch {
+      setError("Network error: DP delete nahi hua. Internet check karke dobara try karo.");
+    } finally {
       setIsDeleting(null);
-      setError(result.error || "Failed to delete DP");
-      return;
     }
-
-    setDps((prev) => prev.filter((dp) => dp.id !== id));
-    setSelectedDp(null);
-    setIsDeleting(null);
   };
 
   const handleEditTower = async (tower: Tower) => {
@@ -399,26 +437,47 @@ export default function MapPage() {
   };
 
   const handleDeleteTower = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this tower?")) return;
+    if (!isOwner) return;
+    const tower = towers.find((item) => item.id === id);
+    const connectedRoutes = cableRoutes.filter(
+      (route) => route.source_type === "tower" && route.source_id === id
+    );
+    const routeText = connectedRoutes.length
+      ? ` Is Tower se judi ${connectedRoutes.length} cable line bhi delete ho jayegi.`
+      : "";
+    if (!confirm(`Kya aap ${tower?.name || "ye Tower"} delete karna chahte hain?${routeText}`)) return;
 
     setIsDeleting(id);
     setError("");
+    setSuccessMessage("");
 
-    const res = await fetch(`/api/towers?id=${id}`, {
-      method: "DELETE",
-      headers: { "x-user-role": role || "" },
-    });
-
-    if (!res.ok) {
-      const result = await res.json();
+    try {
+      const res = await fetch(`/api/towers?id=${id}`, {
+        method: "DELETE",
+        headers: { "x-user-role": role || "" },
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(result.error || "Tower delete nahi hua. Dobara try karo.");
+        return;
+      }
+      setTowers((prev) => prev.filter((item) => item.id !== id));
+      setCableRoutes((prev) =>
+        prev.filter((route) => !(route.source_type === "tower" && route.source_id === id))
+      );
+      setSelectedTower(null);
+      setSelectedRoute(null);
+      setSuccessMessage(
+        connectedRoutes.length
+          ? `Tower aur uski ${connectedRoutes.length} cable line delete ho gayi.`
+          : "Tower delete ho gaya."
+      );
+      window.setTimeout(() => setSuccessMessage(""), 4000);
+    } catch {
+      setError("Network error: Tower delete nahi hua. Internet check karke dobara try karo.");
+    } finally {
       setIsDeleting(null);
-      setError(result.error || "Failed to delete tower");
-      return;
     }
-
-    setTowers((prev) => prev.filter((tower) => tower.id !== id));
-    setSelectedTower(null);
-    setIsDeleting(null);
   };
 
   const startAddDp = () => {
@@ -580,6 +639,10 @@ export default function MapPage() {
         setEditingRouteId(null);
         setEditingRouteCoords(null);
         setEditingRoute(null);
+        setEditRouteFormData(null);
+        setRouteEditMode(null);
+        setExtendRouteEnd(null);
+        setRouteEditHistory([]);
         setShowMeasureSaveForm(false);
         setError("");
       }
@@ -796,6 +859,7 @@ export default function MapPage() {
         target_type: data.targetType,
         target_id: data.targetId,
         coordinates: measurePoints,
+        core_number: data.coreNumber,
       }),
     });
 
@@ -848,6 +912,7 @@ export default function MapPage() {
         target_type: "dp",
         target_id: cableRouteTargetDpId,
         coordinates: cableRoutePoints,
+        core_number: data.coreNumber,
       }),
     });
 
@@ -908,97 +973,218 @@ export default function MapPage() {
     }
   };
 
-  // Route editing handlers
-  const startEditRoute = (route: CableRoute) => {
+  // Route editing / extending handlers
+  const getRouteCoreNumber = (route: CableRoute) => {
+    const targetDp = dps.find((dp) => dp.id === route.target_id);
+    return route.core_number || route.route_geometry.core_number || targetDp?.input_core_no || 1;
+  };
+
+  const getRouteEndpointLabel = (route: CableRoute, end: "source" | "target") => {
+    if (end === "target") {
+      const targetDp = dps.find((dp) => dp.id === route.target_id);
+      return targetDp ? `DP ${targetDp.dp_number}` : "DP";
+    }
+    if (route.source_type === "tower") {
+      const sourceTower = towers.find((tower) => tower.id === route.source_id);
+      return sourceTower ? `Tower ${sourceTower.name}` : "Tower";
+    }
+    const sourceDp = dps.find((dp) => dp.id === route.source_id);
+    return sourceDp ? `DP ${sourceDp.dp_number}` : "DP";
+  };
+
+  const beginRouteEdit = (
+    route: CableRoute,
+    mode: "edit" | "extend",
+    end: "source" | "target" | null = null
+  ) => {
     if (!isOwner) return;
     setEditingRouteId(route.id);
-    setEditingRouteCoords(route.route_geometry.coordinates);
+    setEditingRouteCoords(route.route_geometry.coordinates.map((coord) => [...coord] as [number, number]));
     setEditingRoute(route);
-    setEditRouteFormData({ cableId: route.cable_id, coreNumber: 1 }); // Core number not stored in route, default to 1
+    setEditRouteFormData({ cableId: route.cable_id, coreNumber: getRouteCoreNumber(route) });
+    setRouteEditMode(mode);
+    setExtendRouteEnd(end);
+    setRouteEditHistory([]);
     setSelectedRoute(null);
+    setSelectedDp(null);
+    setSelectedTower(null);
+    setContextMenu(null);
     setError("");
+    setSuccessMessage("");
   };
+
+  const startEditRoute = (route: CableRoute) => beginRouteEdit(route, "edit");
+
+  const startExtendRoute = (route: CableRoute, end: "source" | "target") =>
+    beginRouteEdit(route, "extend", end);
 
   const cancelEditRoute = () => {
     setEditingRouteId(null);
     setEditingRouteCoords(null);
     setEditingRoute(null);
     setEditRouteFormData(null);
+    setRouteEditMode(null);
+    setExtendRouteEnd(null);
+    setRouteEditHistory([]);
     setError("");
   };
 
-  const handleRoutePointsChange = async (routeId: string, coordinates: [number, number][]) => {
+  const updateEditingRouteCoords = (coordinates: [number, number][]) => {
+    if (!editingRouteCoords) return;
+    setRouteEditHistory((prev) => [...prev.slice(-49), editingRouteCoords]);
     setEditingRouteCoords(coordinates);
+    setError("");
   };
 
-  const handleAddRoutePoint = async (routeId: string, index: number, latLng: [number, number]) => {
+  const undoRouteEdit = () => {
+    if (routeEditHistory.length === 0) return;
+    const previous = routeEditHistory[routeEditHistory.length - 1];
+    setEditingRouteCoords(previous);
+    setRouteEditHistory(routeEditHistory.slice(0, -1));
+    setError("");
+  };
+
+  const handleRoutePointsChange = async (_routeId: string, coordinates: [number, number][]) => {
+    updateEditingRouteCoords(coordinates);
+  };
+
+  const handleAddRoutePoint = async (_routeId: string, index: number, latLng: [number, number]) => {
     if (!editingRouteCoords) return;
     const updatedCoords = [...editingRouteCoords];
     updatedCoords.splice(index, 0, latLng);
-    setEditingRouteCoords(updatedCoords);
+    updateEditingRouteCoords(updatedCoords);
   };
 
-  const handleRemoveRoutePoint = async (routeId: string, index: number) => {
+  const handleRemoveRoutePoint = async (_routeId: string, index: number) => {
     if (!editingRouteCoords || editingRouteCoords.length <= 2) return;
-    const updatedCoords = editingRouteCoords.filter((_, i) => i !== index);
-    setEditingRouteCoords(updatedCoords);
+    if (index <= 0 || index >= editingRouteCoords.length - 1) {
+      setError("Line ke pehle aur aakhri point delete nahi honge. Beech wala point hatao, ya Undo dabao.");
+      return;
+    }
+    updateEditingRouteCoords(editingRouteCoords.filter((_, i) => i !== index));
   };
 
-  const saveEditRoute = async () => {
-    if (!editingRouteId || !editingRouteCoords || editingRouteCoords.length < 2) return;
-    if (!editRouteFormData?.cableId) return;
+  const handleExtendRouteMapClick = (lat: number, lng: number) => {
+    if (!isOwner || !editingRouteId || routeEditMode !== "extend" || !extendRouteEnd || !editingRouteCoords) return;
+    const newPoint: [number, number] = [lng, lat];
+    const nearestExistingPoint =
+      extendRouteEnd === "source"
+        ? editingRouteCoords[0]
+        : editingRouteCoords[editingRouteCoords.length - 1];
+    if (
+      nearestExistingPoint &&
+      Math.abs(nearestExistingPoint[0] - newPoint[0]) < 0.000001 &&
+      Math.abs(nearestExistingPoint[1] - newPoint[1]) < 0.000001
+    ) {
+      return;
+    }
+    updateEditingRouteCoords(
+      extendRouteEnd === "source"
+        ? [newPoint, ...editingRouteCoords]
+        : [...editingRouteCoords, newPoint]
+    );
+  };
 
-    setIsSubmitting(true);
-    setError("");
-
-    const res = await fetch(`/api/cable-routes/${editingRouteId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
-      body: JSON.stringify({ coordinates: editingRouteCoords, cable_id: editRouteFormData.cableId }),
-    });
-
-    const result = await res.json();
-    if (!res.ok) {
-      setIsSubmitting(false);
-      setError(result.error || "Failed to update cable route");
+  const saveEditRoute = async (data?: { cableId: string; coreNumber: number }) => {
+    if (!isOwner || !editingRouteId || !editingRoute || !editingRouteCoords || editingRouteCoords.length < 2) return;
+    const formData = data || editRouteFormData;
+    if (!formData?.cableId) {
+      setError("Pehle cable chuno, phir Save dabao.");
+      return;
+    }
+    const cable = cables.find((item) => item.id === formData.cableId);
+    if (!cable) {
+      setError("Chuni hui cable nahi mili. Cable dobara chuno.");
+      return;
+    }
+    if (!Number.isInteger(formData.coreNumber) || formData.coreNumber < 1 || formData.coreNumber > cable.core_count) {
+      setError(`Core number 1 se ${cable.core_count} ke beech hona chahiye.`);
       return;
     }
 
-    // Update local state
-    setCableRoutes(prev =>
-      prev.map(route =>
-        route.id === editingRouteId
-          ? { ...route, route_geometry: result.route.route_geometry, length_meters: result.route.length_meters, cable_id: result.route.cable_id }
-          : route
-      )
-    );
+    setIsSubmitting(true);
+    setError("");
+    setSuccessMessage("");
+    const wasExtending = routeEditMode === "extend";
 
-    cancelEditRoute();
-    setIsSubmitting(false);
+    try {
+      const res = await fetch(`/api/cable-routes/${editingRouteId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+        body: JSON.stringify({
+          coordinates: editingRouteCoords,
+          cable_id: formData.cableId,
+          core_number: formData.coreNumber,
+        }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok || !result.route) {
+        setError(result.error || "Line save nahi hui. Dobara Save dabao.");
+        return;
+      }
+
+      const updatedRoute: CableRoute = {
+        ...editingRoute,
+        ...result.route,
+        cableName: cable.name,
+        core_number: result.route.core_number ?? formData.coreNumber,
+      };
+      setCableRoutes((prev) =>
+        prev.map((route) => (route.id === editingRouteId ? updatedRoute : route))
+      );
+      cancelEditRoute();
+      setSelectedRoute(updatedRoute);
+      setSuccessMessage(
+        wasExtending
+          ? `Line extend ho gayi. Nayi lambai ${updatedRoute.length_meters} m hai.`
+          : `Line save ho gayi. Lambai ${updatedRoute.length_meters} m hai.`
+      );
+      window.setTimeout(() => setSuccessMessage(""), 4000);
+    } catch {
+      setError("Network error: line save nahi hui. Internet check karke dobara Save dabao.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleDeleteRoute = async (routeId: string) => {
     if (!isOwner) return;
-    if (!confirm("Are you sure you want to delete this cable route?")) return;
-
-    setIsDeleting(routeId);
-    setError("");
-
-    const res = await fetch(`/api/cable-routes?id=${routeId}`, {
-      method: "DELETE",
-      headers: { "x-user-role": role || "" },
-    });
-
-    if (!res.ok) {
-      const result = await res.json();
-      setIsDeleting(null);
-      setError(result.error || "Failed to delete cable route");
+    const route = cableRoutes.find((item) => item.id === routeId) || selectedRoute;
+    const fromLabel = route ? getRouteEndpointLabel(route, "source") : "Source";
+    const toLabel = route ? getRouteEndpointLabel(route, "target") : "DP";
+    const lengthText = route ? `${route.length_meters} m` : "";
+    if (
+      !confirm(
+        `Kya aap ye line delete karna chahte hain?\n${fromLabel} se ${toLabel} tak${lengthText ? ` • ${lengthText}` : ""}\nDelete ke baad line aur uska meter label map se hat jayega.`
+      )
+    ) {
       return;
     }
 
-    setCableRoutes(prev => prev.filter(route => route.id !== routeId));
-    setSelectedRoute(null);
-    setIsDeleting(null);
+    setIsDeleting(routeId);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const res = await fetch(`/api/cable-routes?id=${routeId}`, {
+        method: "DELETE",
+        headers: { "x-user-role": role || "" },
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(result.error || "Line delete nahi hui. Dobara try karo.");
+        return;
+      }
+      setCableRoutes((prev) => prev.filter((item) => item.id !== routeId));
+      setSelectedRoute(null);
+      if (editingRouteId === routeId) cancelEditRoute();
+      setSuccessMessage("Line delete ho gayi.");
+      window.setTimeout(() => setSuccessMessage(""), 4000);
+    } catch {
+      setError("Network error: line delete nahi hui. Internet check karke dobara try karo.");
+    } finally {
+      setIsDeleting(null);
+    }
   };
 
   const selectDp = (dp: DP, e?: L.LeafletMouseEvent) => {
@@ -1073,22 +1259,18 @@ export default function MapPage() {
     setError("");
   };
 
-  const selectRoute = (route: CableRoute) => {
+  const selectRoute = (routeLike: { id: string }) => {
+    if (editingRouteId) return;
+    const route = cableRoutes.find((item) => item.id === routeLike.id);
+    if (!route) {
+      setError("Ye line ab map par nahi hai. Page refresh karke dobara try karo.");
+      return;
+    }
     setSelectedRoute(route);
     setSelectedDp(null);
     setSelectedTower(null);
-    // Zoom to route bounds
-    if (route.route_geometry.coordinates.length > 0) {
-      const coords = route.route_geometry.coordinates;
-      const lats = coords.map(([_, lat]) => lat);
-      const lngs = coords.map(([lng, _]) => lng);
-      const center: [number, number] = [
-        (Math.max(...lats) + Math.min(...lats)) / 2,
-        (Math.max(...lngs) + Math.min(...lngs)) / 2,
-      ];
-      setMapCenter(center);
-      setMapZoom(16);
-    }
+    setContextMenu(null);
+    setError("");
   };
 
   const selectTower = (tower: Tower, e?: L.LeafletMouseEvent) => {
@@ -1179,7 +1361,7 @@ export default function MapPage() {
         <div className="fixed top-20 right-6 z-[850] flex flex-col items-end gap-2" style={{ position: 'fixed', top: '80px', right: '24px', zIndex: 850 }}>
           <button
             onClick={startAddDp}
-            disabled={settingTower || drawingCableRoute || measuring}
+            disabled={settingTower || drawingCableRoute || measuring || !!editingRouteId}
             className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-blue-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-blue-600/50 transition-all hover:bg-blue-500 hover:shadow-2xl hover:shadow-blue-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
             aria-label={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
@@ -1195,7 +1377,7 @@ export default function MapPage() {
           {/* Set Tower Button - Visible for Owner in toolbar */}
           <button
             onClick={startSetTower}
-            disabled={addingMarker || drawingCableRoute || measuring}
+            disabled={addingMarker || drawingCableRoute || measuring || !!editingRouteId}
             className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-amber-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-amber-600/50 transition-all hover:bg-amber-500 hover:shadow-2xl hover:shadow-amber-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
             aria-label={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
@@ -1212,7 +1394,7 @@ export default function MapPage() {
           {/* Draw Cable Route Button - Visible for Owner in toolbar */}
           <button
             onClick={startDrawCableRoute}
-            disabled={addingMarker || settingTower || measuring}
+            disabled={addingMarker || settingTower || measuring || !!editingRouteId}
             className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-emerald-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-emerald-600/50 transition-all hover:bg-emerald-500 hover:shadow-2xl hover:shadow-emerald-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
             aria-label={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
@@ -1228,7 +1410,7 @@ export default function MapPage() {
           {/* Measure Button - Visible for Owner in toolbar */}
           <button
             onClick={startMeasure}
-            disabled={addingMarker || settingTower || drawingCableRoute}
+            disabled={addingMarker || settingTower || drawingCableRoute || !!editingRouteId}
             className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-violet-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-violet-600/50 transition-all hover:bg-violet-500 hover:shadow-2xl hover:shadow-violet-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-violet-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={measuring ? "Cancel measuring" : "Measure Distance"}
             aria-label={measuring ? "Cancel measuring" : "Measure Distance"}
@@ -1409,6 +1591,7 @@ export default function MapPage() {
             cableRoutePoints={cableRoutePoints}
             editingRouteId={editingRouteId}
             editingRouteCoords={editingRouteCoords}
+            routeEditMode={routeEditMode}
             onRoutePointsChange={handleRoutePointsChange}
             onAddRoutePoint={handleAddRoutePoint}
             onRemoveRoutePoint={handleRemoveRoutePoint}
@@ -1541,10 +1724,22 @@ export default function MapPage() {
                     dps={dps}
                     onSubmit={saveEditRoute}
                     onCancel={cancelEditRoute}
+                    onUndo={undoRouteEdit}
+                    canUndo={routeEditHistory.length > 0}
+                    onRemovePoint={(index) => handleRemoveRoutePoint(editingRoute.id, index)}
+                    mode={routeEditMode || "edit"}
+                    extendEnd={extendRouteEnd}
+                    extendEndLabel={
+                      extendRouteEnd ? getRouteEndpointLabel(editingRoute, extendRouteEnd) : ""
+                    }
+                    liveLengthMeters={
+                      editingRouteCoords
+                        ? calculateTotalLength(calculateSegmentLengths(editingRouteCoords))
+                        : editingRoute.length_meters
+                    }
                     isLoading={isSubmitting}
                     initialData={editRouteFormData}
                     coordinates={editingRouteCoords}
-                    onCoordinatesChange={setEditingRouteCoords}
                     sourceFranchise={editingRoute.franchise as "GTPL" | "RADINET"}
                   />
                 </div>
@@ -1579,9 +1774,13 @@ export default function MapPage() {
                     onEdit={() => {
                       if (selectedRoute) startEditRoute(selectedRoute);
                     }}
+                    onExtend={(end) => {
+                      if (selectedRoute) startExtendRoute(selectedRoute, end);
+                    }}
                     onDelete={() => {
                       if (selectedRoute) handleDeleteRoute(selectedRoute.id);
                     }}
+                    isDeleting={isDeleting === selectedRoute.id}
                     isOwner={isOwner}
                   />
                 </div>
@@ -1648,11 +1847,14 @@ interface RouteDetailPanelProps {
   towers: Tower[];
   dps: DP[];
   onEdit: () => void;
+  onExtend: (end: "source" | "target") => void;
   onDelete: () => void;
+  isDeleting: boolean;
   isOwner: boolean;
 }
 
-function RouteDetailPanel({ route, onClose, cables, towers, dps, onEdit, onDelete, isOwner }: RouteDetailPanelProps) {
+function RouteDetailPanel({ route, onClose, cables, towers, dps, onEdit, onExtend, onDelete, isDeleting, isOwner }: RouteDetailPanelProps) {
+  const [showExtendChoices, setShowExtendChoices] = useState(false);
   const sourceTower = route.source_type === "tower"
     ? towers.find(t => t.id === route.source_id)
     : null;
@@ -1661,10 +1863,14 @@ function RouteDetailPanel({ route, onClose, cables, towers, dps, onEdit, onDelet
     : null;
   const targetDp = dps.find(d => d.id === route.target_id);
   const cable = cables.find(c => c.id === route.cable_id);
+  const coreNumber = route.core_number || route.route_geometry.core_number || targetDp?.input_core_no || 1;
+  const fromLabel = route.source_type === "tower"
+    ? `Tower: ${sourceTower?.name || "Tower"}`
+    : `DP: ${sourceDp?.dp_number || "DP"}`;
+  const toLabel = targetDp ? `DP: ${targetDp.dp_number}` : "DP";
 
   return (
     <div className="flex-1 flex flex-col min-w-0 animate-slide-in-right">
-      {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <span className={`px-2 py-1 rounded text-xs font-semibold shrink-0 ${
@@ -1674,7 +1880,7 @@ function RouteDetailPanel({ route, onClose, cables, towers, dps, onEdit, onDelet
           }`}>
             {route.franchise}
           </span>
-          <h3 className="text-lg font-semibold text-white truncate">Cable Route</h3>
+          <h3 className="text-lg font-semibold text-white truncate">Cable Line</h3>
         </div>
         <button onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0" aria-label="Close">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1684,26 +1890,68 @@ function RouteDetailPanel({ route, onClose, cables, towers, dps, onEdit, onDelet
         </button>
       </div>
 
-      {/* Content */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          <DetailItem label="Cable" value={cable?.name || "Unknown"} />
-          <DetailItem label="Length" value={`${route.length_meters} m`} />
-          <DetailItem label="From" value={route.source_type === "tower" ? `Tower: ${sourceTower?.name || route.source_id}` : `DP: ${sourceDp?.dp_number || route.source_id}`} />
-          <DetailItem label="To" value={targetDp ? `DP: ${targetDp.dp_number}` : route.target_id} />
+        <div className="rounded-xl border border-slate-700 bg-slate-800/60 p-3">
+          <p className="text-xs font-medium text-slate-400">Line kahan se kahan tak</p>
+          <p className="mt-1 text-base font-semibold leading-snug text-white">
+            {fromLabel} <span className="text-slate-400">se</span> {toLabel} <span className="text-slate-400">tak</span>
+          </p>
         </div>
 
-        <div className="border-t border-slate-800 pt-4">
-          <p className="text-xs font-medium text-slate-400 mb-2">Route Coordinates</p>
-          <div className="bg-slate-800/50 rounded-lg p-3 max-h-40 overflow-y-auto font-mono text-xs text-slate-300">
-            {route.route_geometry.coordinates.map(([lng, lat], i) => (
-              <div key={i} className="flex gap-2">
-                <span className="text-slate-500">{i + 1}.</span>
-                <span>[{lat.toFixed(6)}, {lng.toFixed(6)}]</span>
-              </div>
-            ))}
-          </div>
+        <div className="grid grid-cols-2 gap-3">
+          <DetailItem label="Cable" value={cable?.name || route.cableName || "Unknown"} />
+          <DetailItem label="Core" value={`Core ${coreNumber}`} />
+          <DetailItem label="Lambai" value={`${route.length_meters} m`} />
+          <DetailItem label="Points" value={`${route.route_geometry.coordinates.length}`} />
         </div>
+
+        {isOwner && (
+          <div className="space-y-3 border-t border-slate-800 pt-4">
+            <p className="text-sm font-semibold text-white">Is line ke saath kya karna hai?</p>
+            <button
+              type="button"
+              onClick={onEdit}
+              className="min-h-12 w-full rounded-xl bg-blue-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-blue-500"
+            >
+              Edit Line
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowExtendChoices((prev) => !prev)}
+              aria-expanded={showExtendChoices}
+              className="min-h-12 w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-emerald-500"
+            >
+              Extend Line
+            </button>
+            {showExtendChoices && (
+              <div className="space-y-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+                <p className="text-sm font-medium text-emerald-100">Line kis taraf se aage badhani hai?</p>
+                <button
+                  type="button"
+                  onClick={() => onExtend("source")}
+                  className="min-h-12 w-full rounded-lg bg-slate-900 px-4 py-3 text-left text-sm font-semibold text-white ring-1 ring-emerald-500/40 transition-colors hover:bg-slate-800"
+                >
+                  {fromLabel} taraf se badhao
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExtend("target")}
+                  className="min-h-12 w-full rounded-lg bg-slate-900 px-4 py-3 text-left text-sm font-semibold text-white ring-1 ring-emerald-500/40 transition-colors hover:bg-slate-800"
+                >
+                  {toLabel} taraf se badhao
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={isDeleting}
+              className="min-h-12 w-full rounded-xl bg-red-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isDeleting ? "Delete ho rahi hai..." : "Delete Line"}
+            </button>
+          </div>
+        )}
 
         <div className="border-t border-slate-800 pt-4">
           <p className="text-xs text-slate-500">
@@ -1712,63 +1960,68 @@ function RouteDetailPanel({ route, onClose, cables, towers, dps, onEdit, onDelet
         </div>
       </div>
 
-      {/* Actions */}
-      <div className="flex gap-3 p-4 border-t border-slate-800 bg-slate-900/50 flex-shrink-0">
-        {isOwner && (
-          <>
-            <button onClick={onEdit} className="flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-500">
-              Edit Route
-            </button>
-            <button onClick={onDelete} className="flex-1 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-red-500">
-              Delete Route
-            </button>
-          </>
-        )}
-        {!isOwner && (
-          <button onClick={onClose} className="w-full rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white">
+      {!isOwner && (
+        <div className="flex gap-3 p-4 border-t border-slate-800 bg-slate-900/50 flex-shrink-0">
+          <button onClick={onClose} className="min-h-12 w-full rounded-lg bg-slate-800 border border-slate-700 px-4 py-3 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white">
             Close
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
 
-// Edit Cable Route Panel Component
+// Edit / Extend Cable Route Panel Component
 interface EditCableRoutePanelProps {
   route: CableRoute;
   cables: Cable[];
   towers: Tower[];
   dps: DP[];
-  onSubmit: () => void;
+  onSubmit: (data: { cableId: string; coreNumber: number }) => void;
   onCancel: () => void;
+  onUndo: () => void;
+  canUndo: boolean;
+  onRemovePoint: (index: number) => void;
+  mode: "edit" | "extend";
+  extendEnd: "source" | "target" | null;
+  extendEndLabel: string;
+  liveLengthMeters: number;
   isLoading: boolean;
   initialData?: { cableId: string; coreNumber: number } | null;
   coordinates: [number, number][] | null;
-  onCoordinatesChange: (coordinates: [number, number][]) => void;
   sourceFranchise: "GTPL" | "RADINET";
 }
 
-function EditCableRoutePanel({ route, cables, towers, dps, onSubmit, onCancel, isLoading, initialData, coordinates, onCoordinatesChange, sourceFranchise }: EditCableRoutePanelProps) {
-  const [cableId, setCableId] = useState("");
-  const [coreNumber, setCoreNumber] = useState(1);
-
+function EditCableRoutePanel({
+  route,
+  cables,
+  towers,
+  dps,
+  onSubmit,
+  onCancel,
+  onUndo,
+  canUndo,
+  onRemovePoint,
+  mode,
+  extendEnd,
+  extendEndLabel,
+  liveLengthMeters,
+  isLoading,
+  initialData,
+  coordinates,
+  sourceFranchise,
+}: EditCableRoutePanelProps) {
   const filteredCables = cables.filter(c => c.franchise === sourceFranchise);
+  const [cableId, setCableId] = useState(initialData?.cableId || route.cable_id || "");
+  const [coreNumber, setCoreNumber] = useState(initialData?.coreNumber || 1);
 
-  useEffect(() => {
-    if (initialData) {
-      setCableId(initialData.cableId);
-      setCoreNumber(initialData.coreNumber);
-    } else if (filteredCables.length > 0) {
-      setCableId(filteredCables[0].id);
-      setCoreNumber(1);
-    }
-  }, [initialData, filteredCables]);
+  const selectedCable = filteredCables.find(c => c.id === cableId) || filteredCables[0];
+  const coreIsValid = !!selectedCable && Number.isInteger(coreNumber) && coreNumber >= 1 && coreNumber <= selectedCable.core_count;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cableId) return;
-    onSubmit();
+    if (!cableId || !coreIsValid) return;
+    onSubmit({ cableId, coreNumber });
   };
 
   const sourceTower = route.source_type === "tower"
@@ -1778,11 +2031,14 @@ function EditCableRoutePanel({ route, cables, towers, dps, onSubmit, onCancel, i
     ? dps.find(d => d.id === route.source_id)
     : null;
   const targetDp = dps.find(d => d.id === route.target_id);
-  const cable = cables.find(c => c.id === route.cable_id);
+  const fromLabel = route.source_type === "tower"
+    ? `Tower: ${sourceTower?.name || "Tower"}`
+    : `DP: ${sourceDp?.dp_number || "DP"}`;
+  const toLabel = targetDp ? `DP: ${targetDp.dp_number}` : "DP";
+  const pointCount = coordinates?.length || 0;
 
   return (
     <div className="flex-1 flex flex-col animate-slide-in-right">
-      {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <span className={`px-2 py-1 rounded text-xs font-semibold shrink-0 ${
@@ -1792,7 +2048,9 @@ function EditCableRoutePanel({ route, cables, towers, dps, onSubmit, onCancel, i
           }`}>
             {sourceFranchise}
           </span>
-          <h3 className="text-lg font-semibold text-white truncate">Edit Cable Route</h3>
+          <h3 className="text-lg font-semibold text-white truncate">
+            {mode === "extend" ? "Extend Line" : "Edit Line"}
+          </h3>
         </div>
         <button onClick={onCancel} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0" aria-label="Close">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1802,14 +2060,51 @@ function EditCableRoutePanel({ route, cables, towers, dps, onSubmit, onCancel, i
         </button>
       </div>
 
-      {/* Form */}
       <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="rounded-xl border border-slate-700 bg-slate-800/60 p-3">
+          <p className="text-sm font-semibold text-white">{fromLabel} se {toLabel} tak</p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-300">
+            {mode === "extend"
+              ? `${extendEndLabel || (extendEnd === "source" ? fromLabel : toLabel)} taraf se line aage badh rahi hai. Map par ek-ek karke naye point click karo. Galat point lage to Undo dabao.`
+              : "Map par point ko drag karke hilao. Line par click karke naya point jodo. Beech wala point neeche wale button se ya right-click se hatao. Galti ho to Undo dabao."}
+          </p>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg bg-slate-900/70 px-2 py-2">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Purani</p>
+              <p className="font-mono text-sm font-bold text-slate-200">{route.length_meters} m</p>
+            </div>
+            <div className="rounded-lg bg-emerald-500/15 px-2 py-2 ring-1 ring-emerald-500/30">
+              <p className="text-[11px] uppercase tracking-wide text-emerald-300">Abhi</p>
+              <p className="font-mono text-sm font-bold text-emerald-200">{liveLengthMeters} m</p>
+            </div>
+            <div className="rounded-lg bg-slate-900/70 px-2 py-2">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Points</p>
+              <p className="font-mono text-sm font-bold text-slate-200">{pointCount}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={!canUndo || isLoading}
+            className="mt-3 min-h-12 w-full rounded-xl bg-amber-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Undo — ek kadam peeche
+          </button>
+        </div>
+
         <div className="space-y-2">
           <label className="block text-xs font-medium text-slate-400">Cable *</label>
           <select
             value={cableId}
-            onChange={(e) => setCableId(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            onChange={(e) => {
+              const nextCableId = e.target.value;
+              setCableId(nextCableId);
+              const nextCable = filteredCables.find(c => c.id === nextCableId);
+              if (nextCable && coreNumber > nextCable.core_count) {
+                setCoreNumber(nextCable.core_count);
+              }
+            }}
+            className="min-h-12 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             required
           >
             {filteredCables.map(cable => (
@@ -1828,76 +2123,77 @@ function EditCableRoutePanel({ route, cables, towers, dps, onSubmit, onCancel, i
           <input
             type="number"
             value={coreNumber}
-            onChange={(e) => setCoreNumber(Math.max(1, parseInt(e.target.value) || 1))}
+            onChange={(e) => setCoreNumber(parseInt(e.target.value, 10) || 0)}
             min="1"
-            max={filteredCables.find(c => c.id === cableId)?.core_count || 999}
-            className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            max={selectedCable?.core_count || 999}
+            className="min-h-12 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             required
           />
-          <p className="text-xs text-slate-500">
-            Available cores: {filteredCables.find(c => c.id === cableId)?.core_count || "N/A"}
+          <p className={`text-xs ${coreIsValid ? "text-slate-500" : "text-red-400"}`}>
+            {selectedCable
+              ? `Core 1 se ${selectedCable.core_count} ke beech rakho.`
+              : "Pehle cable chuno."}
           </p>
         </div>
 
-        {/* Route Points Summary */}
         <div className="border-t border-slate-800 pt-4">
-          <p className="text-xs font-medium text-slate-400 mb-2">Route Points ({coordinates?.length || 0} points)</p>
-          <div className="bg-slate-800/50 rounded-lg p-3 max-h-40 overflow-y-auto font-mono text-xs text-slate-300">
-            {coordinates?.map(([lng, lat], i) => (
-              <div key={i} className="flex gap-2">
-                <span className="text-slate-500">{i + 1}.</span>
-                <span>[{lat.toFixed(6)}, {lng.toFixed(6)}]</span>
-              </div>
-            ))}
+          <p className="text-xs font-medium text-slate-400 mb-2">Line ke points ({pointCount})</p>
+          <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+            {coordinates?.map(([lng, lat], i) => {
+              const isEndpoint = i === 0 || i === pointCount - 1;
+              return (
+                <div key={`${i}-${lng}-${lat}`} className="flex items-center gap-2 rounded-lg bg-slate-800/60 px-3 py-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-700 font-mono text-xs font-bold text-white">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-300">
+                    {isEndpoint
+                      ? mode === "extend"
+                        ? i === 0
+                          ? "Line ka start"
+                          : "Line ka end"
+                        : i === 0
+                          ? fromLabel
+                          : toLabel
+                      : `Point ${i + 1}`}
+                    <span className="block truncate text-[11px] text-slate-500">[{lat.toFixed(6)}, {lng.toFixed(6)}]</span>
+                  </span>
+                  {!isEndpoint && mode === "edit" && (
+                    <button
+                      type="button"
+                      onClick={() => onRemovePoint(i)}
+                      disabled={isLoading || pointCount <= 2}
+                      className="min-h-10 shrink-0 rounded-lg bg-red-600/90 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Hatao
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
           <p className="text-xs text-slate-500 mt-2">
-            Drag points on map to adjust route. Right-click a point (not first/last) to remove. Click on route line to add new point.
+            {mode === "extend"
+              ? "Naya point hatana ho to Undo dabao. Cancel dabane par purani line bilkul waisi hi rahegi."
+              : "Pehla aur aakhri point Tower/DP se juda hai, isliye wo delete nahi hoga. Cancel dabane par purani line bilkul waisi hi rahegi."}
           </p>
         </div>
 
-        {/* Route Summary */}
-        <div className="border-t border-slate-800 pt-4">
-          <p className="text-xs font-medium text-slate-400 mb-2">Route Summary</p>
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
-              <p className="text-xs text-slate-500">From</p>
-              <p className="font-medium text-white">{route.source_type === "tower" ? `Tower: ${sourceTower?.name || route.source_id}` : `DP: ${sourceDp?.dp_number || route.source_id}`}</p>
-            </div>
-            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
-              <p className="text-xs text-slate-500">To</p>
-              <p className="font-medium text-white">{targetDp ? `DP: ${targetDp.dp_number}` : route.target_id}</p>
-            </div>
-            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
-              <p className="text-xs text-slate-500">Current Cable</p>
-              <p className="font-medium text-white">{cable?.name || "Unknown"}</p>
-            </div>
-            <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
-              <p className="text-xs text-slate-500">Franchise</p>
-              <p className="font-medium text-white">
-                <span className={sourceFranchise === "GTPL" ? "text-emerald-400" : "text-amber-400"}>
-                  {sourceFranchise}
-                </span>
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Actions */}
         <div className="flex gap-3 pt-4 border-t border-slate-800 flex-shrink-0">
           <button
             type="button"
             onClick={onCancel}
             disabled={isLoading}
-            className="flex-1 rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white disabled:opacity-50"
+            className="min-h-12 flex-1 rounded-xl bg-slate-800 border border-slate-700 px-4 py-3 text-base font-bold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="submit"
-            disabled={isLoading || !cableId || filteredCables.length === 0}
-            className="flex-1 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
+            disabled={isLoading || !cableId || filteredCables.length === 0 || !coreIsValid || pointCount < 2}
+            className="min-h-12 flex-1 rounded-xl bg-emerald-600 px-4 py-3 text-base font-bold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isLoading ? "Saving..." : "Save Changes"}
+            {isLoading ? "Save ho raha hai..." : mode === "extend" ? "Save Extended Line" : "Save Line"}
           </button>
         </div>
       </form>

@@ -78,7 +78,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ routes: data });
+  return NextResponse.json({
+    routes: (data || []).map((route: any) => ({
+      ...route,
+      core_number: route.route_geometry?.core_number ?? null,
+    })),
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -87,7 +92,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { franchise, cable_id, source_type, source_id, target_type, target_id, coordinates } = body;
+    const { franchise, cable_id, source_type, source_id, target_type, target_id, coordinates, core_number } = body;
 
     if (!franchise || !cable_id || !source_type || !source_id || !target_type || !target_id || !coordinates) {
       return NextResponse.json(
@@ -115,7 +120,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Each coordinate must be [lng, lat]" }, { status: 400 });
       }
       const [lng, lat] = coord;
-      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
         return NextResponse.json({ error: "Invalid coordinate values" }, { status: 400 });
       }
     }
@@ -124,13 +129,21 @@ export async function POST(request: NextRequest) {
     const supabase = getSupabaseAdmin();
     const { data: cable, error: cableError } = await supabase
       .from("cables")
-      .select("id")
+      .select("id, core_count")
       .eq("id", cable_id)
       .eq("franchise", franchise)
       .single();
 
     if (cableError || !cable) {
       return NextResponse.json({ error: "Cable not found or franchise mismatch" }, { status: 404 });
+    }
+
+    const routeCoreNumber = core_number === undefined ? 1 : Number(core_number);
+    if (!Number.isInteger(routeCoreNumber) || routeCoreNumber < 1 || routeCoreNumber > cable.core_count) {
+      return NextResponse.json(
+        { error: `Core number must be between 1 and ${cable.core_count}` },
+        { status: 400 }
+      );
     }
 
     // Verify source exists
@@ -170,7 +183,8 @@ export async function POST(request: NextRequest) {
 
     const routeGeometry = {
       type: "LineString",
-      coordinates
+      coordinates,
+      core_number: routeCoreNumber,
     };
 
     const { data, error } = await supabase
@@ -192,7 +206,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ route: data }, { status: 201 });
+    return NextResponse.json(
+      { route: { ...data, core_number: data.route_geometry?.core_number ?? routeCoreNumber } },
+      { status: 201 }
+    );
   } catch (err) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
@@ -204,7 +221,7 @@ export async function PUT(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { id, target_id, coordinates, cable_id } = body;
+    const { id, target_id, coordinates, cable_id, core_number } = body;
 
     if (!id) {
       return NextResponse.json({ error: "id is required" }, { status: 400 });
@@ -215,7 +232,7 @@ export async function PUT(request: NextRequest) {
     // Get current route to check franchise
     const { data: currentRoute, error: routeError } = await supabase
       .from("cable_routes")
-      .select("franchise")
+      .select("*")
       .eq("id", id)
       .single();
 
@@ -223,26 +240,57 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "Route not found" }, { status: 404 });
     }
 
+    if (coordinates !== undefined) {
+      if (!Array.isArray(coordinates) || coordinates.length < 2) {
+        return NextResponse.json({ error: "coordinates must be array of at least 2 [lng, lat] pairs" }, { status: 400 });
+      }
+      for (const coord of coordinates) {
+        if (!Array.isArray(coord) || coord.length !== 2) {
+          return NextResponse.json({ error: "Each coordinate must be [lng, lat]" }, { status: 400 });
+        }
+        const [lng, lat] = coord;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+          return NextResponse.json({ error: "Invalid coordinate values" }, { status: 400 });
+        }
+      }
+    }
+
+    const nextCableId = cable_id || currentRoute.cable_id;
+    const { data: cable, error: cableError } = await supabase
+      .from("cables")
+      .select("id, core_count")
+      .eq("id", nextCableId)
+      .eq("franchise", currentRoute.franchise)
+      .single();
+
+    if (cableError || !cable) {
+      return NextResponse.json({ error: "Cable not found or franchise mismatch" }, { status: 404 });
+    }
+
+    const routeCoreNumber =
+      core_number === undefined
+        ? currentRoute.route_geometry?.core_number ?? 1
+        : Number(core_number);
+    if (!Number.isInteger(routeCoreNumber) || routeCoreNumber < 1 || routeCoreNumber > cable.core_count) {
+      return NextResponse.json(
+        { error: `Core number must be between 1 and ${cable.core_count}` },
+        { status: 400 }
+      );
+    }
+
     const updateData: any = {};
     if (target_id) updateData.target_id = target_id;
+    if (coordinates || core_number !== undefined) {
+      updateData.route_geometry = {
+        type: "LineString",
+        coordinates: coordinates || currentRoute.route_geometry.coordinates,
+        core_number: routeCoreNumber,
+      };
+    }
     if (coordinates) {
-      updateData.route_geometry = { type: "LineString", coordinates };
       updateData.length_meters = calculateRouteLength(coordinates as [number, number][]);
     }
-    if (cable_id) {
-      // Verify cable exists and matches route franchise
-      const { data: cable, error: cableError } = await supabase
-        .from("cables")
-        .select("id")
-        .eq("id", cable_id)
-        .eq("franchise", currentRoute.franchise)
-        .single();
-
-      if (cableError || !cable) {
-        return NextResponse.json({ error: "Cable not found or franchise mismatch" }, { status: 404 });
-      }
-      updateData.cable_id = cable_id;
-    }
+    if (cable_id) updateData.cable_id = cable_id;
 
     const { data, error } = await supabase
       .from("cable_routes")
@@ -259,7 +307,9 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "Route not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ route: data });
+    return NextResponse.json({
+      route: { ...data, core_number: data.route_geometry?.core_number ?? routeCoreNumber },
+    });
   } catch (err) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
@@ -278,16 +328,20 @@ export async function DELETE(request: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("cable_routes")
       .delete()
-      .eq("id", id);
+      .eq("id", id)
+      .select("id");
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+    if (!data || data.length === 0) {
+      return NextResponse.json({ error: "Route not found" }, { status: 404 });
+    }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, deleted_route_count: data.length });
   } catch (err) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
