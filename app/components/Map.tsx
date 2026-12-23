@@ -172,10 +172,10 @@ function createTowerIcon(franchise: "GTPL" | "RADINET", isSelected: boolean) {
         cursor: pointer;
       ">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 2L4 8v12h16V8L12 2z"/>
-          <path d="M4 16h16"/>
-          <path d="M8 12v8"/>
-          <path d="M16 12v8"/>
+          <circle cx="12" cy="6.5" r="1.4" fill="white" stroke="none"/>
+          <path d="M8.8 3.8a4.6 4.6 0 0 0 0 5.4M15.2 3.8a4.6 4.6 0 0 1 0 5.4"/>
+          <path d="M12 8.5 6.8 21M12 8.5l5.2 12.5"/>
+          <path d="M9.6 14.5h4.8M8.4 17.8h7.2"/>
         </svg>
       </div>
     `,
