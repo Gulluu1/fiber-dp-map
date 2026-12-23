@@ -73,7 +73,7 @@ export function ThemeSwitch() {
     { value: "dark", label: "Dark" },
   ];
   return (
-    <div className="flex items-center rounded-full border border-emerald-900/20 bg-white/60 p-0.5 sm:p-1 dark:border-white/15 dark:bg-white/10">
+    <div className="flex items-center rounded-full border border-emerald-900/25 bg-white p-0.5 sm:p-1 dark:border-white/25 dark:bg-[#14261a]">
       {options.map((o) => (
         <button
           key={o.value}
@@ -81,8 +81,8 @@ export function ThemeSwitch() {
           onClick={() => setMode(o.value)}
           className={
             mode === o.value
-              ? "min-h-9 rounded-full bg-emerald-800 px-2 py-1 text-[11px] font-bold text-white shadow sm:min-h-0 sm:px-3 sm:text-xs"
-              : "min-h-9 rounded-full px-2 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-900/10 dark:text-emerald-100 dark:hover:bg-white/10 sm:min-h-0 sm:px-3 sm:text-xs"
+              ? "min-h-9 rounded-full bg-emerald-800 px-2 py-1 text-[11px] font-bold text-white shadow-none sm:min-h-0 sm:px-3 sm:text-xs"
+              : "min-h-9 rounded-full px-2 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-[#dcebd6] dark:text-emerald-100 dark:hover:bg-[#1d3325] sm:min-h-0 sm:px-3 sm:text-xs"
           }
         >
           {o.label}
