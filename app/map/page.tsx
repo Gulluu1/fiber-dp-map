@@ -11,6 +11,7 @@ import { TowerForm } from "@/app/components/TowerForm";
 import { CableRouteForm } from "@/app/components/CableRouteForm";
 import { CustomerForm, type CustomerFormData } from "@/app/components/CustomerForm";
 import { CustomerDetailPanel } from "@/app/components/CustomerDetailPanel";
+import { PhotoSection } from "@/app/components/PhotoSection";
 import { customerRouteLatLngs, formatCustomerExpiry, routeLengthMeters, type Customer } from "@/lib/customer";
 
 const Map = dynamic(() => import("@/app/components/Map").then((mod) => mod.Map), {
@@ -3318,6 +3319,10 @@ function TowerDetailPanel({ tower, onClose, onEdit, onDelete, onMeasure, isOwner
         <div className="grid grid-cols-2 gap-3">
           <DetailItem label="Latitude" value={tower.latitude.toFixed(6)} />
           <DetailItem label="Longitude" value={tower.longitude.toFixed(6)} />
+        </div>
+
+        <div className="border-t border-slate-800 pt-4">
+          <PhotoSection kind="tower" id={tower.id} label="Tower" />
         </div>
 
         {tower.description && (

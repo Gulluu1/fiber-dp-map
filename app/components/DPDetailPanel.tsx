@@ -2,6 +2,7 @@
 
 import { useAuth } from "@/app/providers/AuthProvider";
 import { OutputsManager } from "@/app/components/OutputsManager";
+import { PhotoSection } from "@/app/components/PhotoSection";
 
 interface DPDetailPanelProps {
   dp: {
@@ -84,6 +85,10 @@ export function DPDetailPanel({
           <div className="col-span-3">
             <DetailItem label="Coordinates" value={`${dp.latitude.toFixed(6)}, ${dp.longitude.toFixed(6)}`} />
           </div>
+        </div>
+
+        <div className="border-t border-slate-800 pt-4">
+          <PhotoSection kind="dp" id={dp.id} label="DP" />
         </div>
 
         <div className="border-t border-slate-800 pt-4">

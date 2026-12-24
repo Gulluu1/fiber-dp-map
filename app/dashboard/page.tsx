@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { OwnerSettings } from "@/app/components/OwnerSettings";
+import { BackupExportCard } from "@/app/components/BackupExportCard";
 import Link from "next/link";
 
 interface Stats {
@@ -179,6 +180,9 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Owner-only: Backup/Export (Engineer ko nahi dikhta) */}
+      <BackupExportCard />
 
       {/* Owner-only: Change Password + mobile number (Engineer ko nahi dikhta) */}
       <OwnerSettings />
