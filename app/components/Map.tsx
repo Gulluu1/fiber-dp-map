@@ -49,9 +49,9 @@ interface MapProps {
   }>;
   onCableRouteClick: (route: any) => void;
   // Hover jaankari point ke upar box mein nahi, page ke fixed side card mein jati hai.
-  onHoverInfo?: (info: { kind: "dp" | "tower" | "route" | "customer"; id: string } | null) => void;
+  onHoverInfo?: (info: { kind: "dp" | "tower" | "route" | "customer" | "map-point"; id: string } | null) => void;
   // DP/Tower par right-click: page par Measure from here + View Info menu khulta hai.
-  onMarkerContextMenu?: (info: { kind: "dp" | "tower" | "customer"; id: string; x: number; y: number }) => void;
+  onMarkerContextMenu?: (info: { kind: "dp" | "tower" | "customer" | "map-point"; id: string; x: number; y: number }) => void;
   onTowerClick: (tower: any, e: L.LeafletMouseEvent) => void;
   settingTower: boolean;
   role: "owner" | "engineer" | null;
@@ -70,7 +70,7 @@ interface MapProps {
   // Measure tool props
   measuring?: boolean;
   measurePoints?: [number, number][];
-  measurePointLabels?: Array<{ name: string; type: "tower" | "dp" | "road" | "customer" }>;
+  measurePointLabels?: Array<{ name: string; type: "tower" | "dp" | "road" | "customer" | "pole" | "joint" }>;
   measureSegments?: number[];
   totalMeasureLength?: number;
   onFinishMeasure?: () => void;
@@ -105,6 +105,7 @@ interface MapProps {
   }>;
   selectedMapPointId?: string | null;
   onMapPointClick?: (id: string) => void;
+  addingMapPoint?: boolean;
 }
 
 const franchiseColors = {
@@ -546,6 +547,7 @@ export function Map({
   mapPoints = [],
   selectedMapPointId = null,
   onMapPointClick,
+  addingMapPoint = false,
 }: MapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -570,6 +572,8 @@ export function Map({
   const mapPointLabelMarkersRef = useRef<Record<string, L.Marker>>({});
   const onMapPointClickRef = useRef(onMapPointClick);
   useEffect(() => { onMapPointClickRef.current = onMapPointClick; }, [onMapPointClick]);
+  const addingMapPointRef = useRef(addingMapPoint);
+  useEffect(() => { addingMapPointRef.current = addingMapPoint; }, [addingMapPoint]);
   const [currentZoom, setCurrentZoom] = useState(zoom);
   const drawingPolylineRef = useRef<L.Polyline | null>(null);
   const routePointMarkersRef = useRef<Record<string, L.Marker[]>>({});
@@ -695,8 +699,9 @@ export function Map({
     }
 
     clickHandlerRef.current = (e: L.LeafletMouseEvent) => {
-      // Customer jodna Owner + Engineer dono kar sakte hain, baaki map click Owner ke liye.
-      if (addingCustomerRef.current) {
+      // Customer aur Pole/Joint jodna Owner + Engineer dono kar sakte hain,
+      // customer cable draft bhi map click mangta hai — ye teeno pehle aage jayein.
+      if (addingCustomerRef.current || addingMapPointRef.current || customerRouteDraftRef.current) {
         onClickRef.current(e.latlng.lat, e.latlng.lng);
         return;
       }
@@ -856,6 +861,7 @@ export function Map({
       pinMarker.on("click", (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
         onHoverInfoRef.current?.(null);
+        if (addingMapPointRef.current) { onClickRef.current(e.latlng.lat, e.latlng.lng); return; }
         markerData.onClick(e);
       });
       pinMarker.on("mouseover", () => onHoverInfoRef.current?.({ kind: "dp", id: markerData.id }));
@@ -900,6 +906,7 @@ export function Map({
       labelMarker.on("click", (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
         onHoverInfoRef.current?.(null);
+        if (addingMapPointRef.current) { onClickRef.current(e.latlng.lat, e.latlng.lng); return; }
         markerData.onClick(e);
       });
       labelMarker.on("mouseover", () => onHoverInfoRef.current?.({ kind: "dp", id: markerData.id }));
@@ -973,6 +980,7 @@ export function Map({
       marker.on("click", (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
         onHoverInfoRef.current?.(null);
+        if (addingMapPointRef.current) { onClickRef.current(e.latlng.lat, e.latlng.lng); return; }
         onTowerClick(tower, e);
       });
       marker.on("mouseover", () => onHoverInfoRef.current?.({ kind: "tower", id: tower.id }));
@@ -1018,6 +1026,7 @@ export function Map({
       labelMarker.on("click", (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e.originalEvent);
         onHoverInfoRef.current?.(null);
+        if (addingMapPointRef.current) { onClickRef.current(e.latlng.lat, e.latlng.lng); return; }
         onTowerClick(tower, e);
       });
       labelMarker.on("mouseover", () => onHoverInfoRef.current?.({ kind: "tower", id: tower.id }));
@@ -1055,6 +1064,11 @@ export function Map({
       const status = customerExpiryStatus(customer.expiryDate);
       const isDraftingThis = customerRouteDraft?.customerId === customer.id;
       const handleCustomerClick = (e: L.LeafletMouseEvent) => {
+        if (addingMapPointRef.current) {
+          L.DomEvent.stopPropagation(e.originalEvent);
+          onClickRef.current(e.latlng.lat, e.latlng.lng);
+          return;
+        }
         if (
           editingRouteIdRef.current ||
           drawingCableRouteRef.current ||
@@ -1267,6 +1281,31 @@ export function Map({
         delete mapPointLabelMarkersRef.current[id];
       }
     }
+    const bindMapPointEvents = (layer: L.Marker, pointId: string) => {
+      layer.off("click");
+      layer.off("contextmenu");
+      layer.off("mouseover");
+      layer.off("mouseout");
+      layer.on("click", (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
+        if (addingMapPointRef.current) { onClickRef.current(e.latlng.lat, e.latlng.lng); return; }
+        onMapPointClickRef.current?.(pointId);
+      });
+      layer.on("contextmenu", (e: L.LeafletMouseEvent) => {
+        e.originalEvent.preventDefault();
+        L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
+        onMarkerContextMenuRef.current?.({
+          kind: "map-point",
+          id: pointId,
+          x: e.originalEvent.clientX,
+          y: e.originalEvent.clientY,
+        });
+      });
+      layer.on("mouseover", () => onHoverInfoRef.current?.({ kind: "map-point", id: pointId }));
+      layer.on("mouseout", () => onHoverInfoRef.current?.(null));
+    };
     for (const point of mapPoints) {
       const isSelected = point.id === selectedMapPointId;
       let marker = mapPointMarkersRef.current[point.id];
@@ -1275,15 +1314,12 @@ export function Map({
           icon: createMapPointIcon(point.kind, isSelected),
           zIndexOffset: 400,
         }).addTo(mapRef.current);
-        marker.on("click", (e: L.LeafletMouseEvent) => {
-          L.DomEvent.stopPropagation(e.originalEvent);
-          onMapPointClickRef.current?.(point.id);
-        });
         mapPointMarkersRef.current[point.id] = marker;
       } else {
         marker.setLatLng(point.position);
         marker.setIcon(createMapPointIcon(point.kind, isSelected));
       }
+      bindMapPointEvents(marker, point.id);
       const showLabel = !!point.name && (currentZoom >= 16 || isSelected);
       const existingLabel = mapPointLabelMarkersRef.current[point.id];
       if (showLabel && point.name) {
@@ -1292,14 +1328,12 @@ export function Map({
             icon: createMapPointLabelIcon(point.name, point.kind),
             zIndexOffset: 390,
           }).addTo(mapRef.current);
-          label.on("click", (e: L.LeafletMouseEvent) => {
-            L.DomEvent.stopPropagation(e.originalEvent);
-            onMapPointClickRef.current?.(point.id);
-          });
           mapPointLabelMarkersRef.current[point.id] = label;
+          bindMapPointEvents(label, point.id);
         } else {
           existingLabel.setLatLng(point.position);
           existingLabel.setIcon(createMapPointLabelIcon(point.name, point.kind));
+          bindMapPointEvents(existingLabel, point.id);
         }
       } else if (existingLabel) {
         mapRef.current.removeLayer(existingLabel);
@@ -1433,6 +1467,11 @@ export function Map({
       const color = franchiseColors[route.franchise];
       const latLngs = route.coordinates.map(([lng, lat]) => [lat, lng] as L.LatLngExpression);
       const handleRouteClick = (e: L.LeafletMouseEvent) => {
+        if (addingMapPointRef.current) {
+          L.DomEvent.stopPropagation(e.originalEvent);
+          onClickRef.current(e.latlng.lat, e.latlng.lng);
+          return;
+        }
         if (
           editingRouteIdRef.current ||
           measuringRef.current ||

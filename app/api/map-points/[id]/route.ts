@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, logActivity } from "@/lib/activity-server";
-import { MAP_POINTS_TABLE_MISSING_MESSAGE, mapPointLabel } from "@/lib/map-point";
+import { isCoreColour, MAP_POINTS_TABLE_MISSING_MESSAGE, mapPointLabel } from "@/lib/map-point";
 
 function isTableMissing(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
@@ -34,17 +34,43 @@ export async function PUT(
     if (body.kind === "pole" || body.kind === "joint") updates.kind = body.kind;
     if (typeof body.name === "string") updates.name = body.name.trim() ? body.name.trim().slice(0, 100) : null;
     if (typeof body.note === "string") updates.note = body.note.trim() ? body.note.trim().slice(0, 500) : null;
+    if ("core_no" in body) {
+      const coreNo = body.core_no == null || body.core_no === "" ? null : Number(body.core_no);
+      if (coreNo != null && (!Number.isInteger(coreNo) || coreNo < 1 || coreNo > 288)) {
+        return NextResponse.json({ error: "Core number 1 se 288 ke beech do." }, { status: 400 });
+      }
+      updates.core_no = coreNo;
+    }
+    if ("core_colour" in body) {
+      const coreColour = body.core_colour == null || body.core_colour === "" ? null : body.core_colour;
+      if (coreColour != null && !isCoreColour(coreColour)) {
+        return NextResponse.json({ error: "Core colour TIA-598 ke 12 rangon mein se chuno." }, { status: 400 });
+      }
+      updates.core_colour = coreColour;
+    }
 
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("map_points")
       .update(updates)
       .eq("id", id)
       .select("*")
       .maybeSingle();
 
+    if (error && (error.message || "").toLowerCase().includes("core_") && updates.core_no == null && updates.core_colour == null) {
+      const { core_no: _coreNo, core_colour: _coreColour, ...rest } = updates;
+      const retry = await supabase
+        .from("map_points")
+        .update(rest)
+        .eq("id", id)
+        .select("*")
+        .maybeSingle();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) {
-      if (isTableMissing(error)) {
+      if (isTableMissing(error) || (error.message || "").toLowerCase().includes("core_")) {
         return NextResponse.json(
           { error: MAP_POINTS_TABLE_MISSING_MESSAGE, code: "MAP_POINTS_TABLE_MISSING" },
           { status: 503 }

@@ -14,7 +14,7 @@ import { CustomerDetailPanel } from "@/app/components/CustomerDetailPanel";
 import { PhotoSection } from "@/app/components/PhotoSection";
 import { customerRouteLatLngs, formatCustomerExpiry, routeLengthMeters, type Customer } from "@/lib/customer";
 import { dpOutputHisaab } from "@/lib/hisaab";
-import { mapPointLabel, type MapPoint } from "@/lib/map-point";
+import { coreColourInfo, mapPointLabel, type MapPoint } from "@/lib/map-point";
 import { MapPointPanel } from "@/app/components/MapPointPanel";
 
 const Map = dynamic(() => import("@/app/components/Map").then((mod) => mod.Map), {
@@ -178,15 +178,15 @@ export default function MapPage() {
   // Measure tool state
   const [measuring, setMeasuring] = useState(false);
   const [measurePoints, setMeasurePoints] = useState<[number, number][]>([]);
-  const [measurePointLabels, setMeasurePointLabels] = useState<Array<{ name: string; type: "tower" | "dp" | "road" | "customer" }>>([]);
+  const [measurePointLabels, setMeasurePointLabels] = useState<Array<{ name: string; type: "tower" | "dp" | "road" | "customer" | "pole" | "joint" }>>([]);
   const [measureSegments, setMeasureSegments] = useState<number[]>([]);
   const [totalMeasureLength, setTotalMeasureLength] = useState(0);
   const [showMeasureSaveForm, setShowMeasureSaveForm] = useState(false);
   const [measureFormData, setMeasureFormData] = useState<{ sourceType: "tower" | "dp"; sourceId: string; targetType: "tower" | "dp"; targetId: string; cableId: string; coreNumber: number } | null>(null);
   // Hover jaankari map point ke upar nahi, fixed right side card mein dikhti hai.
-  const [hoverInfo, setHoverInfo] = useState<{ kind: "dp" | "tower" | "route" | "customer"; id: string } | null>(null);
+  const [hoverInfo, setHoverInfo] = useState<{ kind: "dp" | "tower" | "route" | "customer" | "map-point"; id: string } | null>(null);
   // DP/Tower par right-click menu: Measure from here + View Info.
-  const [markerMenu, setMarkerMenu] = useState<{ kind: "dp" | "tower" | "customer"; id: string; x: number; y: number } | null>(null);
+  const [markerMenu, setMarkerMenu] = useState<{ kind: "dp" | "tower" | "customer" | "map-point"; id: string; x: number; y: number } | null>(null);
   const [mapSearch, setMapSearch] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
 
@@ -424,6 +424,7 @@ export default function MapPage() {
     setShowCustomerForm(false);
     setAddingMarker(false);
     setSettingTower(false);
+    setAddingMapPoint(false);
     setDrawingCableRoute(false);
     setMeasuring(false);
     setShowForm(false);
@@ -469,11 +470,22 @@ export default function MapPage() {
     setSelectedDp(null);
     setSelectedRoute(null);
     setSelectedTower(null);
+    setCustomerRouteDraft(null);
+    setEditingRouteId(null);
+    setEditingRouteCoords(null);
+    setRouteEditMode(null);
+    setHoverInfo(null);
+    setMarkerMenu(null);
     setError("");
   };
 
   const selectMapPoint = (id: string) => {
-    if (measuring || drawingCableRoute || addingMarker || settingTower || addingCustomer || addingMapPoint || customerRouteDraft) return;
+    if (measuring && isOwner) {
+      const point = mapPoints.find((item) => item.id === id);
+      if (point) startMeasureFromPoint(point.kind, point);
+      return;
+    }
+    if (drawingCableRoute || addingMarker || settingTower || addingCustomer || addingMapPoint || customerRouteDraft) return;
     const point = mapPoints.find((item) => item.id === id);
     if (!point) return;
     setHoverInfo(null);
@@ -487,7 +499,7 @@ export default function MapPage() {
     focusMapPoint(point.latitude, point.longitude, 17);
   };
 
-  const handleSaveMapPoint = async (data: { kind: "pole" | "joint"; name: string; note: string }) => {
+  const handleSaveMapPoint = async (data: { kind: "pole" | "joint"; name: string; note: string; coreNo: number | null; coreColour: string | null }) => {
     setIsSubmitting(true);
     setError("");
     const isEditing = !!selectedMapPoint;
@@ -498,6 +510,8 @@ export default function MapPage() {
         kind: data.kind,
         name: data.name || null,
         note: data.note || null,
+        core_no: data.coreNo,
+        core_colour: data.coreColour,
         ...(isEditing || !pendingMapPointLocation
           ? {}
           : { latitude: pendingMapPointLocation[0], longitude: pendingMapPointLocation[1] }),
@@ -1044,6 +1058,7 @@ export default function MapPage() {
     } else {
       // Start adding DP
       setEditingDp(null);
+      setAddingMapPoint(false);
       setAddingMarker(true);
       setShowForm(false);
       setSettingTower(false);
@@ -1069,6 +1084,7 @@ export default function MapPage() {
       setError("");
     } else {
       // Start setting tower
+      setAddingMapPoint(false);
       setSettingTower(true);
       setAddingMarker(false);
       setShowForm(false);
@@ -1086,6 +1102,7 @@ export default function MapPage() {
       cancelDrawCableRoute();
     } else {
       // Start drawing cable route
+      setAddingMapPoint(false);
       setDrawingCableRoute(true);
       setAddingMarker(false);
       setSettingTower(false);
@@ -1121,6 +1138,7 @@ export default function MapPage() {
       cancelMeasure();
     } else {
       // Start measuring
+      setAddingMapPoint(false);
       setMeasuring(true);
       setAddingMarker(false);
       setSettingTower(false);
@@ -1192,11 +1210,16 @@ export default function MapPage() {
         if (measuring) {
           cancelMeasure();
         }
+        if (addingMapPoint) {
+          setAddingMapPoint(false);
+          setPendingMapPointLocation(null);
+        }
         // Close side panels
         setSelectedDp(null);
         setSelectedRoute(null);
         setSelectedTower(null);
         setSelectedCustomer(null);
+        setSelectedMapPoint(null);
         setShowCustomerForm(false);
         setAddingCustomer(false);
         setEditingRouteId(null);
@@ -1213,7 +1236,7 @@ export default function MapPage() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [addingMarker, settingTower, drawingCableRoute, measuring, cancelDrawCableRoute, cancelMeasure, deleteConfirm, markerMenu]);
+  }, [addingMarker, settingTower, drawingCableRoute, measuring, addingMapPoint, cancelDrawCableRoute, cancelMeasure, deleteConfirm, markerMenu]);
 
   // Mobile par neeche wala card point ko na dhake, isliye point ko map ke upar wale hisse mein rakho.
   const focusMapPoint = (latitude: number, longitude: number, zoom = 17) => {
@@ -1335,13 +1358,16 @@ export default function MapPage() {
   };
 
   // Context menu handlers for measure mode
-  const startMeasureFromPoint = (type: "dp" | "tower" | "customer", data: DP | Tower | Customer) => {
+  const startMeasureFromPoint = (type: "dp" | "tower" | "customer" | "pole" | "joint", data: DP | Tower | Customer | MapPoint) => {
     const lat = data.latitude;
     const lng = data.longitude;
     const point: [number, number] = [lng, lat];
     const label = {
-      name: type === "dp" ? (data as DP).dp_number : type === "customer" ? (data as Customer).name : (data as Tower).name,
-      type: type as "tower" | "dp" | "customer",
+      name: type === "dp" ? (data as DP).dp_number
+        : type === "customer" ? (data as Customer).name
+        : type === "pole" || type === "joint" ? mapPointLabel(data as MapPoint)
+        : (data as Tower).name,
+      type: type as "tower" | "dp" | "customer" | "pole" | "joint",
     };
 
     setMeasurePoints(prev => {
@@ -2068,6 +2094,9 @@ export default function MapPage() {
     } else if (kind === "customer") {
       const customer = customers.find((item) => item.id === id);
       if (customer) startMeasureFromPoint("customer", customer);
+    } else if (kind === "map-point") {
+      const point = mapPoints.find((item) => item.id === id);
+      if (point) startMeasureFromPoint(point.kind, point);
     } else {
       const tower = towers.find((item) => item.id === id);
       if (tower) startMeasureFromPoint("tower", tower);
@@ -2096,6 +2125,17 @@ export default function MapPage() {
         setSelectedRoute(null);
         setSelectedTower(null);
         focusMapPoint(customer.latitude, customer.longitude, 17);
+      }
+    } else if (kind === "map-point") {
+      const point = mapPoints.find((item) => item.id === id);
+      if (point) {
+        setSelectedMapPoint(point);
+        setPendingMapPointLocation(null);
+        setSelectedDp(null);
+        setSelectedRoute(null);
+        setSelectedTower(null);
+        setSelectedCustomer(null);
+        focusMapPoint(point.latitude, point.longitude, 17);
       }
     } else {
       const tower = towers.find((item) => item.id === id);
@@ -2181,8 +2221,9 @@ export default function MapPage() {
   const hoverTower = hoverInfo?.kind === "tower" ? towers.find((t) => t.id === hoverInfo.id) : undefined;
   const hoverRoute = hoverInfo?.kind === "route" ? cableRoutes.find((r) => r.id === hoverInfo.id) : undefined;
   const hoverCustomer = hoverInfo?.kind === "customer" ? customers.find((c) => c.id === hoverInfo.id) : undefined;
+  const hoverMapPoint = hoverInfo?.kind === "map-point" ? mapPoints.find((p) => p.id === hoverInfo.id) : undefined;
   const showHoverCard = !!hoverInfo && !panelOpen && !measuring && !drawingCableRoute && !customerRouteDraft &&
-    !addingMarker && !settingTower && !addingCustomer && !addingMapPoint && !!(hoverDp || hoverTower || hoverRoute || hoverCustomer);
+    !addingMarker && !settingTower && !addingCustomer && !addingMapPoint && !!(hoverDp || hoverTower || hoverRoute || hoverCustomer || hoverMapPoint);
 
   return (
     <div className="flex h-[calc(100dvh-4rem)] bg-slate-950">
@@ -2279,7 +2320,7 @@ export default function MapPage() {
           <button
             onClick={startAddMapPoint}
             disabled={addingMarker || settingTower || drawingCableRoute || measuring || !!editingRouteId || addingCustomer}
-            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-slate-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-slate-600/50 transition-all hover:bg-slate-500 hover:shadow-2xl hover:shadow-slate-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full border-4 flex items-center justify-center text-white shadow-2xl transition-all hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse ${addingMapPoint ? "bg-orange-500 border-yellow-200 shadow-orange-500/70 ring-4 ring-orange-300/70 scale-110" : "bg-slate-600 border-white shadow-slate-600/50 hover:bg-slate-500"}`}
             title={addingMapPoint ? "Cancel Pole/Joint" : "Pole / Joint dalo"}
             aria-label={addingMapPoint ? "Cancel Pole/Joint" : "Pole / Joint dalo"}
             aria-pressed={addingMapPoint}
@@ -2438,6 +2479,24 @@ export default function MapPage() {
                 {hoverCustomer.power_dbm != null && <p>Power: {hoverCustomer.power_dbm} dBm</p>}
                 <p>Expiry: {formatCustomerExpiry(hoverCustomer.expiry_date)}</p>
                 {hoverCustomer.route_length_meters != null && <p>Cable line: {hoverCustomer.route_length_meters} m</p>}
+              </div>
+              <p className="mt-3 text-xs font-semibold text-slate-400">Click karo — poori jaankari side panel mein khulegi. Right-click se Measure milega.</p>
+            </>
+          )}
+          {hoverMapPoint && (
+            <>
+              <p className="text-base font-bold text-white">{mapPointLabel(hoverMapPoint)}</p>
+              <div className="mt-2 space-y-1 text-sm text-slate-300">
+                <p>Type: {hoverMapPoint.kind === "pole" ? "Pole" : "Joint"}</p>
+                {hoverMapPoint.core_no != null && <p>Core: {hoverMapPoint.core_no}</p>}
+                {hoverMapPoint.core_colour && (
+                  <p className="flex items-center gap-2">
+                    Core colour:
+                    <span aria-hidden="true" className="inline-block h-3.5 w-3.5 rounded-full border border-white/60" style={{ backgroundColor: coreColourInfo(hoverMapPoint.core_colour)?.hex || "#94a3b8" }} />
+                    <span className="font-semibold text-white">{hoverMapPoint.core_colour}</span>
+                  </p>
+                )}
+                {hoverMapPoint.note && <p>Note: {hoverMapPoint.note}</p>}
               </div>
               <p className="mt-3 text-xs font-semibold text-slate-400">Click karo — poori jaankari side panel mein khulegi. Right-click se Measure milega.</p>
             </>
@@ -2730,6 +2789,7 @@ export default function MapPage() {
             }))}
             selectedMapPointId={selectedMapPoint?.id || null}
             onMapPointClick={selectMapPoint}
+            addingMapPoint={addingMapPoint}
           />
 
           {/* Adding marker indicator */}
@@ -2747,7 +2807,7 @@ export default function MapPage() {
 
           {addingMapPoint && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-slate-500/90 text-white text-sm font-medium shadow-lg animate-pulse">
-              Pole ya Joint ki jagah par click karo
+              Map par jagah chuno — Pole ya Joint wahan dalega (band karne ke liye Esc ya button dobara dabao)
             </div>
           )}
 
@@ -3030,7 +3090,9 @@ export default function MapPage() {
                   ? dps.find((item) => item.id === markerMenu.id)?.dp_number || "DP"
                   : markerMenu.kind === "customer"
                     ? customers.find((item) => item.id === markerMenu.id)?.name || "Customer"
-                    : towers.find((item) => item.id === markerMenu.id)?.name || "Tower"}
+                    : markerMenu.kind === "map-point"
+                      ? (() => { const p = mapPoints.find((item) => item.id === markerMenu.id); return p ? mapPointLabel(p) : "Pole / Joint"; })()
+                      : towers.find((item) => item.id === markerMenu.id)?.name || "Tower"}
               </p>
               {isOwner && (
                 <button
@@ -3582,7 +3644,7 @@ function DetailItem({ label, value }: { label: string; value: string }) {
 // Measure Save Form Component
 interface MeasureSaveFormProps {
   measurePoints: [number, number][];
-  measurePointLabels: { name: string; type: "tower" | "dp" | "road" | "customer" }[];
+  measurePointLabels: { name: string; type: "tower" | "dp" | "road" | "customer" | "pole" | "joint" }[];
   totalLength: number;
   cables: Cable[];
   towers: Tower[];

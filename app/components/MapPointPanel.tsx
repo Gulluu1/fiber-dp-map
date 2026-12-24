@@ -4,12 +4,14 @@
 // Dalna/badlana Owner + Engineer dono, hatana sirf Owner.
 
 import { useEffect, useState } from "react";
-import { mapPointLabel, type MapPoint } from "@/lib/map-point";
+import { CORE_COLOURS, coreColourInfo, mapPointLabel, type MapPoint } from "@/lib/map-point";
 
 export interface MapPointFormData {
   kind: "pole" | "joint";
   name: string;
   note: string;
+  coreNo: number | null;
+  coreColour: string | null;
 }
 
 interface MapPointPanelProps {
@@ -42,6 +44,8 @@ export function MapPointPanel({
   const [kind, setKind] = useState<"pole" | "joint">("pole");
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
+  const [coreNo, setCoreNo] = useState("");
+  const [coreColour, setCoreColour] = useState<string | null>(null);
   const [editing, setEditing] = useState(!point);
 
   useEffect(() => {
@@ -49,11 +53,15 @@ export function MapPointPanel({
       setKind(point.kind);
       setName(point.name || "");
       setNote(point.note || "");
+      setCoreNo(point.core_no != null ? String(point.core_no) : "");
+      setCoreColour(point.core_colour || null);
       setEditing(false);
     } else {
       setKind("pole");
       setName("");
       setNote("");
+      setCoreNo("");
+      setCoreColour(null);
       setEditing(true);
     }
   }, [point]);
@@ -93,6 +101,21 @@ export function MapPointPanel({
                 <p className="text-[11px] sm:text-xs text-slate-500 uppercase tracking-wide">Naam</p>
                 <p className="text-sm font-medium text-white truncate">{point.name || "Naam nahi diya"}</p>
               </div>
+              <div className="rounded-lg bg-slate-800/50 p-2.5 sm:p-3 border border-slate-700 min-w-0">
+                <p className="text-[11px] sm:text-xs text-slate-500 uppercase tracking-wide">Core</p>
+                <p className="text-sm font-medium text-white">{point.core_no != null ? `Core ${point.core_no}` : "Core nahi diya"}</p>
+              </div>
+              <div className="rounded-lg bg-slate-800/50 p-2.5 sm:p-3 border border-slate-700 min-w-0">
+                <p className="text-[11px] sm:text-xs text-slate-500 uppercase tracking-wide">Core colour</p>
+                {point.core_colour ? (
+                  <p className="flex items-center gap-2 text-sm font-medium text-white">
+                    <span aria-hidden="true" className="inline-block h-4 w-4 shrink-0 rounded-full border border-white/60" style={{ backgroundColor: coreColourInfo(point.core_colour)?.hex || "#94a3b8" }} />
+                    {point.core_colour}
+                  </p>
+                ) : (
+                  <p className="text-sm font-medium text-white">Colour nahi diya</p>
+                )}
+              </div>
               <div className="col-span-2 rounded-lg bg-slate-800/50 p-2.5 sm:p-3 border border-slate-700 min-w-0">
                 <p className="text-[11px] sm:text-xs text-slate-500 uppercase tracking-wide">Coordinates</p>
                 <p className="text-sm font-medium text-white">
@@ -111,7 +134,7 @@ export function MapPointPanel({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              onSave({ kind, name: name.trim(), note: note.trim() });
+              onSave({ kind, name: name.trim(), note: note.trim(), coreNo: coreNo.trim() ? Number(coreNo) : null, coreColour });
             }}
             className="space-y-4"
           >
@@ -147,6 +170,47 @@ export function MapPointPanel({
                 className={inputClass}
                 autoFocus
               />
+            </div>
+
+            <div className="space-y-2">
+              <label className={labelClass}>Kaun sa core joda hai (chaaho to)</label>
+              <input
+                type="number"
+                min={1}
+                max={288}
+                inputMode="numeric"
+                value={coreNo}
+                onChange={(e) => setCoreNo(e.target.value)}
+                placeholder="e.g., 1"
+                className={inputClass}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className={labelClass}>Core ka colour (chaaho to)</label>
+              <div className="grid grid-cols-3 gap-2">
+                {CORE_COLOURS.map((colour, index) => (
+                  <button
+                    key={colour.name}
+                    type="button"
+                    onClick={() => setCoreColour(coreColour === colour.name ? null : colour.name)}
+                    aria-pressed={coreColour === colour.name}
+                    className={`flex min-h-11 items-center gap-2 rounded-lg border-2 px-2 py-2 text-left text-xs font-semibold transition-all ${
+                      coreColour === colour.name
+                        ? "border-white bg-slate-700 text-white"
+                        : "border-slate-700 bg-slate-800/50 text-slate-300 hover:border-slate-500"
+                    }`}
+                  >
+                    <span aria-hidden="true" className="inline-block h-4 w-4 shrink-0 rounded-full border border-white/60" style={{ backgroundColor: colour.hex }} />
+                    {index + 1}. {colour.name}
+                  </button>
+                ))}
+              </div>
+              {coreColour && (
+                <button type="button" onClick={() => setCoreColour(null)} className="text-xs font-semibold text-slate-400 underline">
+                  Colour hatao
+                </button>
+              )}
             </div>
 
             <div className="space-y-2">
