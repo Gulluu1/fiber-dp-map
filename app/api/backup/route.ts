@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/customer-server";
 import { buildBackupSheets, type BackupData } from "@/lib/backup";
 import { buildXlsx } from "@/lib/xlsx";
+import { buildMapPdf } from "@/lib/map-pdf";
 
 // Backup/Export — sirf Owner. Excel (.xlsx) ya JSON file download hoti hai.
 // Password/code jaisi gupt cheez backup mein kabhi nahi jaati.
@@ -40,6 +41,23 @@ export async function GET(request: NextRequest) {
     ]);
 
     const data: BackupData = { cables, dps, dpOutputs, towers, cableRoutes, customers };
+
+    if (format === "pdf") {
+      // Map drawing PDF — offline check karne aur print karne ke liye.
+      const dateLabel = new Date().toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Kolkata",
+      });
+      const pdf = buildMapPdf(data, dateLabel);
+      return new NextResponse(Buffer.from(pdf), {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="fiber-dp-map-drawing-${today}.pdf"`,
+        },
+      });
+    }
 
     if (format === "json") {
       const body = JSON.stringify(
