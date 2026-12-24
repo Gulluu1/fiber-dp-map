@@ -87,6 +87,9 @@ export async function POST(request: NextRequest) {
     };
 
     const succeed = async (extra: Record<string, unknown>) => {
+      // Counter/attempts ka update jawab se pehle pakka hota hai (replay
+      // rok ke liye). Role pehle wali query mein hi aa gaya hai, alag
+      // query nahi lagti — isliye code ke baad page jaldi khulta hai.
       await supabase
         .from("users")
         .update({
@@ -95,15 +98,10 @@ export async function POST(request: NextRequest) {
           ...extra,
         })
         .eq("id", userId);
-      const { data: user, error } = await supabase
-        .from("users")
-        .select("role")
-        .eq("id", userId)
-        .single();
-      if (error || !user) {
+      if (!totp.role) {
         return NextResponse.json({ error: "User not found" }, { status: 404 });
       }
-      return NextResponse.json({ role: user.role });
+      return NextResponse.json({ role: totp.role });
     };
 
     const cleanDigits = String(code).replace(/\D/g, "");

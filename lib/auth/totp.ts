@@ -169,6 +169,8 @@ export function checkChallengeToken(token: string): string | null {
 // users table se TOTP columns padho. Migration SQL abhi nahi chala hai to
 // error aayega — tab null wapas, login purane captcha flow par chalega (lock nahi hoga).
 export interface TotpState {
+  // Role bhi saath aata hai taaki code verify ke baad alag query na lage.
+  role?: string;
   totp_secret: string | null;
   totp_pending_secret: string | null;
   totp_enabled: boolean;
@@ -185,7 +187,7 @@ export async function loadTotpState(
   const { data, error } = await supabase
     .from("users")
     .select(
-      "totp_secret, totp_pending_secret, totp_enabled, totp_backup_code_hashes, totp_last_counter, totp_failed_attempts, totp_locked_until"
+      "role, totp_secret, totp_pending_secret, totp_enabled, totp_backup_code_hashes, totp_last_counter, totp_failed_attempts, totp_locked_until"
     )
     .eq("id", userId)
     .single();

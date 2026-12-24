@@ -76,41 +76,29 @@ export function clientIp(request: NextRequest): string {
 
 // ---- Table se padhna/likhna (galti par fail-open: login nahi rukta) ----
 
-async function loadState(
+// Saari chaabiyon ki haalat EK hi query mein — pehle har chaabi ke liye
+// alag chakkar lagta tha, login dheema hota tha.
+async function loadStates(
   supabase: SupabaseClient,
-  key: string
-): Promise<RateLimitState | null> {
+  keys: string[]
+): Promise<Map<string, RateLimitState>> {
+  const states = new Map<string, RateLimitState>();
   try {
     const { data, error } = await supabase
       .from("auth_rate_limits")
-      .select("fail_count, locked_until")
-      .eq("key", key)
-      .maybeSingle();
-    if (error || !data) return null;
-    return data as RateLimitState;
+      .select("key, fail_count, locked_until")
+      .in("key", keys);
+    if (error || !data) return states;
+    for (const row of data as (RateLimitState & { key: string })[]) {
+      states.set(row.key, {
+        fail_count: row.fail_count,
+        locked_until: row.locked_until,
+      });
+    }
   } catch {
-    return null;
+    // Table na ho to khaali — rok band, login chalta rahega.
   }
-}
-
-async function saveState(
-  supabase: SupabaseClient,
-  key: string,
-  state: RateLimitState
-): Promise<void> {
-  try {
-    await supabase.from("auth_rate_limits").upsert(
-      {
-        key,
-        fail_count: state.fail_count,
-        locked_until: state.locked_until,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "key" }
-    );
-  } catch {
-    // Table na ho to chup raho — login chalta rahega.
-  }
+  return states;
 }
 
 // Dono chaabiyon par rok hai kya? (IP+username wali, aur sirf username wali)
@@ -119,26 +107,44 @@ export async function checkRateLimit(
   keys: string[]
 ): Promise<RateLimitCheck> {
   const now = Date.now();
+  const states = await loadStates(supabase, keys);
   for (const key of keys) {
-    const check = lockCheck(await loadState(supabase, key), now);
+    const check = lockCheck(states.get(key) || null, now);
     if (check.locked) return check;
   }
   return { locked: false, minutesLeft: 0 };
 }
 
 // Galat koshish gin lo. Koi chaabi limit par pahunchi to lock ki jaankari do.
+// Padhna ek query mein, likhna bhi ek hi upsert mein.
 export async function recordFailure(
   supabase: SupabaseClient,
   limits: { key: string; maxAttempts: number }[]
 ): Promise<RateLimitCheck> {
   const now = Date.now();
+  const states = await loadStates(
+    supabase,
+    limits.map((l) => l.key)
+  );
   let result: RateLimitCheck = { locked: false, minutesLeft: 0 };
-  for (const { key, maxAttempts } of limits) {
-    const next = nextFailureState(await loadState(supabase, key), maxAttempts, now);
-    await saveState(supabase, key, next);
+  const rows = limits.map(({ key, maxAttempts }) => {
+    const next = nextFailureState(states.get(key) || null, maxAttempts, now);
     if (next.justLocked) {
       result = { locked: true, minutesLeft: RATE_LIMIT_LOCK_MINUTES };
     }
+    return {
+      key,
+      fail_count: next.fail_count,
+      locked_until: next.locked_until,
+      updated_at: new Date().toISOString(),
+    };
+  });
+  try {
+    await supabase
+      .from("auth_rate_limits")
+      .upsert(rows, { onConflict: "key" });
+  } catch {
+    // Table na ho to chup raho — login chalta rahega.
   }
   return result;
 }

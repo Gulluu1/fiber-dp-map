@@ -1,10 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { createHmac, randomInt } from "crypto";
-import {
-  loadTotpState,
-  makeChallengeToken,
-  serviceClient,
-} from "@/lib/auth/totp";
+import { makeChallengeToken, serviceClient } from "@/lib/auth/totp";
 import {
   checkRateLimit,
   clearRateLimit,
@@ -39,11 +35,22 @@ export async function POST(request: NextRequest) {
 
     // Login suraksha: baar-baar galat password par kuch der rok.
     // (auth_rate_limits table na bani ho to rok band rehti hai, login chalta hai.)
+    // Speed: rok ki jaanch aur user ki jaankari saath-saath mangao — password
+    // ki jaanch tabhi hogi jab rok nahi hai, suraksha waise hi rehti hai.
+    // User ke saath TOTP columns bhi aa jate hain, alag query nahi lagti.
     const limits = rateLimitKeys("login", request, username);
-    const lock = await checkRateLimit(
-      supabase,
-      limits.map((l) => l.key)
-    );
+    const [lock, usersResult] = await Promise.all([
+      checkRateLimit(
+        supabase,
+        limits.map((l) => l.key)
+      ),
+      supabase
+        .from("users")
+        .select(
+          "id, role, password_hash, totp_secret, totp_enabled, totp_locked_until"
+        )
+        .eq("username", username),
+    ]);
     if (lock.locked) {
       return NextResponse.json(
         {
@@ -53,27 +60,43 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: users, error } = await supabase
-      .from("users")
-      .select("id, role, password_hash")
-      .eq("username", username);
+    let users = usersResult.data;
+    if (usersResult.error) {
+      // TOTP columns abhi nahi bane (migration SQL nahi chala) — bina unke
+      // padho, login purane captcha flow par chalega.
+      const basic = await supabase
+        .from("users")
+        .select("id, role, password_hash")
+        .eq("username", username);
+      users =
+        basic.data?.map((u) => ({
+          ...u,
+          totp_secret: null,
+          totp_enabled: false,
+          totp_locked_until: null,
+        })) ?? null;
+      if (basic.error) users = null;
+    }
 
-    if (error || !users || users.length === 0) {
+    if (!users || users.length === 0) {
       await recordFailure(supabase, limits);
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
-    let matched: (typeof users)[number] | null = null;
-    for (const user of users) {
-      const { data: passwordMatch, error: verifyError } = await supabase.rpc(
-        "verify_password",
-        { password: password, stored_hash: user.password_hash }
-      );
-      if (!verifyError && passwordMatch) {
-        matched = user;
-        break;
-      }
-    }
+    // Owner aur Engineer dono ki password jaanch saath-saath — pehle ek ke
+    // baad dusri hoti thi, isliye der lagti thi. Bcrypt ki taakat waise hi hai.
+    const verifyResults = await Promise.all(
+      users.map((user) =>
+        supabase.rpc("verify_password", {
+          password: password,
+          stored_hash: user.password_hash,
+        })
+      )
+    );
+    const matchedIndex = verifyResults.findIndex(
+      (r) => !r.error && r.data
+    );
+    const matched = matchedIndex >= 0 ? users[matchedIndex] : null;
 
     if (!matched) {
       const failed = await recordFailure(supabase, limits);
@@ -88,21 +111,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
-    // Password sahi: galat koshishon ki ginti saaf.
-    await clearRateLimit(
-      supabase,
-      limits.map((l) => l.key)
-    );
+    // Password sahi: galat koshishon ki ginti saaf — jawab bhejne ke baad,
+    // taaki login iske liye ruke nahi.
+    after(async () => {
+      await clearRateLimit(
+        supabase,
+        limits.map((l) => l.key)
+      );
+    });
 
-    // Authenticator ON hai? (Migration SQL nahi chala to state null = OFF)
-    const totp = await loadTotpState(supabase, matched.id);
-    if (totp?.totp_enabled && totp.totp_secret) {
+    // Authenticator ON hai? Jaankari user ke saath hi aa gayi hai.
+    if (matched.totp_enabled && matched.totp_secret) {
       if (
-        totp.totp_locked_until &&
-        new Date(totp.totp_locked_until).getTime() > Date.now()
+        matched.totp_locked_until &&
+        new Date(matched.totp_locked_until).getTime() > Date.now()
       ) {
         const minutes = Math.ceil(
-          (new Date(totp.totp_locked_until).getTime() - Date.now()) / 60000
+          (new Date(matched.totp_locked_until).getTime() - Date.now()) / 60000
         );
         return NextResponse.json(
           {

@@ -24,10 +24,22 @@ export function BadlavRecordCard() {
 
   useEffect(() => {
     if (role !== "owner") return;
+    const ownerRole = role;
     let cancelled = false;
-    (async () => {
+    // Ye card neeche hai — data khaali samay mein mangao, dashboard ka
+    // upar wala hissa pehle khule, iske liye na ruke.
+    const start = () => {
+      if (!cancelled) void load();
+    };
+    const idleId =
+      typeof window !== "undefined" && "requestIdleCallback" in window
+        ? window.requestIdleCallback(start, { timeout: 1500 })
+        : undefined;
+    const timerId =
+      idleId === undefined ? window.setTimeout(start, 600) : undefined;
+    async function load() {
       try {
-        const res = await fetch("/api/activity", { headers: { "x-user-role": role } });
+        const res = await fetch("/api/activity", { headers: { "x-user-role": ownerRole } });
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
         if (data.entries) setEntries(data.entries);
@@ -37,9 +49,13 @@ export function BadlavRecordCard() {
       } finally {
         if (!cancelled) setIsLoading(false);
       }
-    })();
+    }
     return () => {
       cancelled = true;
+      if (idleId !== undefined && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== undefined) window.clearTimeout(timerId);
     };
   }, [role]);
 

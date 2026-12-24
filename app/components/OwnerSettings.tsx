@@ -81,7 +81,26 @@ export function OwnerSettings() {
   }, []);
 
   useEffect(() => {
-    if (role === "owner") loadTotpStatus();
+    if (role !== "owner") return;
+    // Setting wala hissa neeche hai — jaankari khaali samay mein mangao,
+    // dashboard ka upar wala hissa pehle khule.
+    let cancelled = false;
+    const start = () => {
+      if (!cancelled) void loadTotpStatus();
+    };
+    const idleId =
+      typeof window !== "undefined" && "requestIdleCallback" in window
+        ? window.requestIdleCallback(start, { timeout: 1500 })
+        : undefined;
+    const timerId =
+      idleId === undefined ? window.setTimeout(start, 600) : undefined;
+    return () => {
+      cancelled = true;
+      if (idleId !== undefined && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
   }, [role, loadTotpStatus]);
 
   if (role !== "owner") return null;

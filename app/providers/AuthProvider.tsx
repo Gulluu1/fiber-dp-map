@@ -9,6 +9,10 @@ import {
   ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
+import {
+  clearDashboardPrefetch,
+  startDashboardPrefetch,
+} from "@/lib/dashboard-prefetch";
 
 type Role = "owner" | "engineer" | null;
 
@@ -106,14 +110,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!res.ok) {
         return { status: "error", message: data.error || "Galat password" };
       }
-      // Authenticator ON: session abhi nahi, pehle code verify hoga
+      // Authenticator ON: session abhi nahi, pehle code verify hoga.
+      // Password sahi ho gaya hai — code likhte samay dashboard ka data
+      // peeche se mangana shuru kar do, login hote hi taiyaar milega.
       if (data.totp_required) {
+        startDashboardPrefetch();
         return { status: "totp", challengeToken: data.challenge_token };
       }
       // Authenticator OFF: captcha screen
       if (data.captcha_required) {
+        startDashboardPrefetch();
         return { status: "captcha", code: data.code, token: data.token };
       }
+      startDashboardPrefetch();
       startSession(data.role);
       return { status: "ok" };
     } catch {
@@ -133,8 +142,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) {
+        clearDashboardPrefetch();
         return { status: "error", message: data.error || "Code galat hai" };
       }
+      startDashboardPrefetch();
       startSession(data.role);
       return { status: "ok" };
     } catch {

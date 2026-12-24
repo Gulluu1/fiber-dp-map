@@ -7,6 +7,7 @@ import { OwnerSettings } from "@/app/components/OwnerSettings";
 import { BackupExportCard } from "@/app/components/BackupExportCard";
 import { CoreHisaabCard } from "@/app/components/CoreHisaabCard";
 import { BadlavRecordCard } from "@/app/components/BadlavRecordCard";
+import { takeDashboardPrefetch } from "@/lib/dashboard-prefetch";
 import Link from "next/link";
 
 interface Stats {
@@ -44,15 +45,24 @@ export default function DashboardPage() {
 
   const fetchStats = async () => {
     try {
-      const [cablesRes, dpsRes, customersRes] = await Promise.all([
-        fetch("/api/cables"),
-        fetch("/api/dps"),
-        fetch("/api/customers"),
-      ]);
-
-      const cablesData = await cablesRes.json();
-      const dpsData = await dpsRes.json();
-      const customersData = await customersRes.json().catch(() => ({}));
+      // Login ke samay peeche se mangaya hua data taiyaar ho to wahi lo,
+      // dobara intezaar nahi. Na ho to saath-saath mangao.
+      const prefetched = takeDashboardPrefetch();
+      let cablesData: any;
+      let dpsData: any;
+      let customersData: any;
+      if (prefetched) {
+        ({ cablesData, dpsData, customersData } = await prefetched);
+      } else {
+        const [cablesRes, dpsRes, customersRes] = await Promise.all([
+          fetch("/api/cables"),
+          fetch("/api/dps"),
+          fetch("/api/customers"),
+        ]);
+        cablesData = await cablesRes.json();
+        dpsData = await dpsRes.json();
+        customersData = await customersRes.json().catch(() => ({}));
+      }
 
       const cables = cablesData.cables || [];
       const dps = dpsData.dps || [];
@@ -87,7 +97,10 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!authLoading) {
       fetchStats();
+      // Map page peeche se taiyaar rakho, kholne par turant khule.
+      router.prefetch("/map");
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading]);
 
   // Net wapas aate hi taaza data le aao.
@@ -153,7 +166,9 @@ export default function DashboardPage() {
                 {stat.label}
               </span>
             </div>
-            <p className="text-3xl font-bold text-white">{stat.value}</p>
+            <p className="text-3xl font-bold text-white">
+              {isLoading ? "…" : stat.value}
+            </p>
           </Link>
         ))}
       </div>

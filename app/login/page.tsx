@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ThemeSwitch } from "@/app/providers/ThemeProvider";
@@ -22,6 +22,13 @@ export default function LoginPage() {
   const [challengeToken, setChallengeToken] = useState("");
   const [codeInput, setCodeInput] = useState("");
   const [useBackupCode, setUseBackupCode] = useState(false);
+  const submittingRef = useRef(false);
+
+  // Password likhte samay hi dashboard page peeche se taiyaar rakho,
+  // login hote hi turant khulega.
+  useEffect(() => {
+    router.prefetch("/dashboard");
+  }, [router]);
 
   const loadCaptcha = async () => {
     try {
@@ -34,8 +41,8 @@ export default function LoginPage() {
   };
 
   const goDashboard = () => {
+    // refresh() nahi — wo ek aur chakkar lagata tha, page dheema khulta tha.
     router.push("/dashboard");
-    router.refresh();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -68,20 +75,28 @@ export default function LoginPage() {
     }
   };
 
-  const handleVerifyCode = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitCode = async (code: string) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setError("");
     setIsSubmitting(true);
     try {
-      const result = await verifyTotp(challengeToken, codeInput.trim());
+      const result = await verifyTotp(challengeToken, code.trim());
       if (result.status === "ok") {
         goDashboard();
       } else if (result.status === "error") {
         setError(result.message);
+        setCodeInput("");
       }
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
+  };
+
+  const handleVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitCode(codeInput);
   };
 
   const backToPassword = () => {
@@ -169,9 +184,13 @@ export default function LoginPage() {
                 autoComplete="one-time-code"
                 maxLength={6}
                 value={codeInput}
-                onChange={(e) =>
-                  setCodeInput(e.target.value.replace(/\D/g, "").slice(0, 6))
-                }
+                onChange={(e) => {
+                  const value = e.target.value.replace(/\D/g, "").slice(0, 6);
+                  setCodeInput(value);
+                  // 6 number poore hote hi khud check ho jaye — Enter ka
+                  // intezaar nahi, login tez lagega.
+                  if (value.length === 6) void submitCode(value);
+                }}
                 placeholder="------"
                 required
                 autoFocus
