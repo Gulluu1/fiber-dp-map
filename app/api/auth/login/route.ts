@@ -5,6 +5,12 @@ import {
   makeChallengeToken,
   serviceClient,
 } from "@/lib/auth/totp";
+import {
+  checkRateLimit,
+  clearRateLimit,
+  rateLimitKeys,
+  recordFailure,
+} from "@/lib/auth/rate-limit";
 
 // Login flow:
 // - Password galat -> 401.
@@ -31,12 +37,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Login suraksha: baar-baar galat password par kuch der rok.
+    // (auth_rate_limits table na bani ho to rok band rehti hai, login chalta hai.)
+    const limits = rateLimitKeys("login", request, username);
+    const lock = await checkRateLimit(
+      supabase,
+      limits.map((l) => l.key)
+    );
+    if (lock.locked) {
+      return NextResponse.json(
+        {
+          error: `Bahut galat password try hue. ${lock.minutesLeft} minute baad phir try karo.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const { data: users, error } = await supabase
       .from("users")
       .select("id, role, password_hash")
       .eq("username", username);
 
     if (error || !users || users.length === 0) {
+      await recordFailure(supabase, limits);
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
@@ -53,8 +76,23 @@ export async function POST(request: NextRequest) {
     }
 
     if (!matched) {
+      const failed = await recordFailure(supabase, limits);
+      if (failed.locked) {
+        return NextResponse.json(
+          {
+            error: `Password galat hai. Bahut galat koshish ho gayi, ${failed.minutesLeft} minute baad phir try karo.`,
+          },
+          { status: 429 }
+        );
+      }
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
+
+    // Password sahi: galat koshishon ki ginti saaf.
+    await clearRateLimit(
+      supabase,
+      limits.map((l) => l.key)
+    );
 
     // Authenticator ON hai? (Migration SQL nahi chala to state null = OFF)
     const totp = await loadTotpState(supabase, matched.id);

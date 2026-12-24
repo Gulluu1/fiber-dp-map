@@ -1,5 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  checkRateLimit,
+  clearRateLimit,
+  rateLimitKeys,
+  recordFailure,
+} from "@/lib/auth/rate-limit";
 
 function normalizePhone(phone: string) {
   const digits = phone.replace(/\D/g, "");
@@ -44,6 +50,35 @@ export async function POST(request: NextRequest) {
       auth: { persistSession: false },
     });
 
+    // Login suraksha: baar-baar galat number try karke password badalne ki
+    // koshish par kuch der rok.
+    // (auth_rate_limits table na bani ho to rok band rehti hai, reset chalta hai.)
+    const limits = rateLimitKeys("forgot", request, username, role);
+    const lock = await checkRateLimit(
+      supabase,
+      limits.map((l) => l.key)
+    );
+    if (lock.locked) {
+      return NextResponse.json(
+        {
+          error: `Bahut galat koshish ho gayi. ${lock.minutesLeft} minute baad phir try karo.`,
+        },
+        { status: 429 }
+      );
+    }
+    const fail = async (message: string, status: number) => {
+      const failed = await recordFailure(supabase, limits);
+      if (failed.locked) {
+        return NextResponse.json(
+          {
+            error: `${message} Bahut galat koshish ho gayi, ${failed.minutesLeft} minute baad phir try karo.`,
+          },
+          { status: 429 }
+        );
+      }
+      return NextResponse.json({ error: message }, { status });
+    };
+
     const { data: user, error } = await supabase
       .from("users")
       .select("id, phone_number")
@@ -52,18 +87,15 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error || !user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return fail("User not found", 404);
     }
 
     if (!user.phone_number) {
-      return NextResponse.json(
-        { error: "Is role ka number save nahi hai" },
-        { status: 401 }
-      );
+      return fail("Is role ka number save nahi hai", 401);
     }
 
     if (normalizePhone(user.phone_number) !== normalizePhone(phone_number)) {
-      return NextResponse.json({ error: "Number galat hai" }, { status: 401 });
+      return fail("Number galat hai", 401);
     }
 
     const { data: hashedPassword, error: hashError } = await supabase.rpc(
@@ -89,6 +121,12 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
+
+    // Reset sahi ho gaya: galat koshishon ki ginti saaf.
+    await clearRateLimit(
+      supabase,
+      limits.map((l) => l.key)
+    );
 
     return NextResponse.json({
       success: true,
