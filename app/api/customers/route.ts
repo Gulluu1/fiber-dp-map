@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logActivity } from "@/lib/activity-server";
 import {
   CUSTOMERS_TABLE_MISSING_MESSAGE,
   getSupabaseAdmin,
@@ -82,6 +83,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    await logActivity(supabase, role, "joda", "Customer", data.name);
     return NextResponse.json({ customer: data }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });

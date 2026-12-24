@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logActivity } from "@/lib/activity-server";
 import { createClient } from "@supabase/supabase-js";
 
 function getSupabaseAdmin() {
@@ -90,6 +91,7 @@ export async function PUT(
       return NextResponse.json({ error: "DP not found" }, { status: 404 });
     }
 
+    await logActivity(supabase, request.headers.get("x-user-role"), "badla", "DP", data.dp_number);
     return NextResponse.json({ dp: data });
   } catch (err) {
     return NextResponse.json(
@@ -156,6 +158,7 @@ export async function DELETE(
     return NextResponse.json({ error: "DP not found" }, { status: 404 });
   }
 
+  await logActivity(supabase, request.headers.get("x-user-role"), "hataya", "DP", "DP");
   return NextResponse.json({
     success: true,
     deleted_route_count:

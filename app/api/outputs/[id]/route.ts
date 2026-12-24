@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logActivity } from "@/lib/activity-server";
 import { createClient } from "@supabase/supabase-js";
 
 function getSupabaseAdmin() {
@@ -71,6 +72,7 @@ export async function PUT(
       return NextResponse.json({ error: "Output not found" }, { status: 404 });
     }
 
+    await logActivity(supabase, request.headers.get("x-user-role"), "badla", "DP output", `Output ${data.output_no}`);
     return NextResponse.json({ output: data });
   } catch (err) {
     return NextResponse.json(
@@ -97,5 +99,6 @@ export async function DELETE(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  await logActivity(supabase, request.headers.get("x-user-role"), "hataya", "DP output", "DP output");
   return NextResponse.json({ success: true });
 }

@@ -96,6 +96,15 @@ interface MapProps {
   onCustomerRoutePointMove?: (index: number, lat: number, lng: number) => void;
   onCustomerRoutePointRemove?: (index: number) => void;
   onCustomerRouteInsertPoint?: (index: number, lat: number, lng: number) => void;
+  // Pole / Joint point props
+  mapPoints?: Array<{
+    id: string;
+    kind: "pole" | "joint";
+    name: string | null;
+    position: [number, number];
+  }>;
+  selectedMapPointId?: string | null;
+  onMapPointClick?: (id: string) => void;
 }
 
 const franchiseColors = {
@@ -394,6 +403,104 @@ function createCustomerLabelIcon(name: string, expiryDate: string | null) {
   });
 }
 
+// Pole marker: DP/Tower/Customer se alag — chhota slate gol, beech mein pole nishaan.
+// Joint marker: narangi heera (diamond) aakar, taaki line par turant pehchana jaye.
+function createMapPointIcon(kind: "pole" | "joint", isSelected: boolean) {
+  if (kind === "joint") {
+    const size = isSelected ? 30 : 24;
+    return L.divIcon({
+      className: "joint-marker",
+      html: `
+        <div style="
+          width: ${size}px;
+          height: ${size}px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+        ">
+          <div style="
+            width: ${Math.round(size * 0.72)}px;
+            height: ${Math.round(size * 0.72)}px;
+            background: #f97316;
+            border: ${isSelected ? 3 : 2}px solid #9a3412;
+            border-radius: 4px;
+            transform: rotate(45deg);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+            box-sizing: border-box;
+          "></div>
+        </div>
+      `,
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2],
+      popupAnchor: [0, -size / 2],
+    });
+  }
+  const size = isSelected ? 32 : 26;
+  return L.divIcon({
+    className: "pole-marker",
+    html: `
+      <div style="
+        width: ${size}px;
+        height: ${size}px;
+        border-radius: 9999px;
+        background: #475569;
+        border: ${isSelected ? 3 : 2}px solid #1e293b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+        box-sizing: border-box;
+        cursor: pointer;
+      ">
+        <svg width="${isSelected ? 17 : 14}" height="${isSelected ? 17 : 14}" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round">
+          <path d="M12 3v18"/>
+          <path d="M5 6h14"/>
+          <path d="M7 10h10"/>
+        </svg>
+      </div>
+    `,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
+  });
+}
+
+function createMapPointLabelIcon(name: string, kind: "pole" | "joint") {
+  const labelText = escapeHtml(name);
+  const labelWidth = Math.min(190, Math.max(54, Math.round(name.length * 7 + 18)));
+  const labelHeight = 22;
+  const border = kind === "joint" ? "#9a3412" : "#334155";
+  return L.divIcon({
+    className: "map-point-label-marker",
+    html: `
+      <div style="
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        background: rgba(20, 38, 26, 0.94);
+        color: white;
+        padding: 2px 8px;
+        border-radius: 7px;
+        font-size: 11px;
+        line-height: 16px;
+        font-weight: 700;
+        border: 1.5px solid ${border};
+        box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+        cursor: pointer;
+        width: ${labelWidth}px;
+        text-align: center;
+        box-sizing: border-box;
+      ">
+        ${labelText}
+      </div>
+    `,
+    iconSize: [labelWidth, labelHeight],
+    iconAnchor: [labelWidth / 2, -16],
+    popupAnchor: [0, 0],
+  });
+}
+
 export function Map({
   center,
   zoom,
@@ -436,6 +543,9 @@ export function Map({
   onCustomerRoutePointMove,
   onCustomerRoutePointRemove,
   onCustomerRouteInsertPoint,
+  mapPoints = [],
+  selectedMapPointId = null,
+  onMapPointClick,
 }: MapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -456,6 +566,10 @@ export function Map({
   const customerDraftLineRef = useRef<L.Polyline | null>(null);
   const customerDraftHitLineRef = useRef<L.Polyline | null>(null);
   const customerDraftPointMarkersRef = useRef<L.Marker[]>([]);
+  const mapPointMarkersRef = useRef<Record<string, L.Marker>>({});
+  const mapPointLabelMarkersRef = useRef<Record<string, L.Marker>>({});
+  const onMapPointClickRef = useRef(onMapPointClick);
+  useEffect(() => { onMapPointClickRef.current = onMapPointClick; }, [onMapPointClick]);
   const [currentZoom, setCurrentZoom] = useState(zoom);
   const drawingPolylineRef = useRef<L.Polyline | null>(null);
   const routePointMarkersRef = useRef<Record<string, L.Marker[]>>({});
@@ -1136,6 +1250,63 @@ export function Map({
       }
     }
   }, [customers, selectedCustomerId, showCustomerLines, currentZoom, customerRouteDraft]);
+
+  // Pole / Joint point: chhote marker, naam zoom 16+ par ya chune hue par.
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const currentIds = new Set(mapPoints.map((point) => point.id));
+    for (const id of Object.keys(mapPointMarkersRef.current)) {
+      if (!currentIds.has(id)) {
+        mapRef.current.removeLayer(mapPointMarkersRef.current[id]);
+        delete mapPointMarkersRef.current[id];
+      }
+    }
+    for (const id of Object.keys(mapPointLabelMarkersRef.current)) {
+      if (!currentIds.has(id)) {
+        mapRef.current.removeLayer(mapPointLabelMarkersRef.current[id]);
+        delete mapPointLabelMarkersRef.current[id];
+      }
+    }
+    for (const point of mapPoints) {
+      const isSelected = point.id === selectedMapPointId;
+      let marker = mapPointMarkersRef.current[point.id];
+      if (!marker) {
+        marker = L.marker(point.position, {
+          icon: createMapPointIcon(point.kind, isSelected),
+          zIndexOffset: 400,
+        }).addTo(mapRef.current);
+        marker.on("click", (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e.originalEvent);
+          onMapPointClickRef.current?.(point.id);
+        });
+        mapPointMarkersRef.current[point.id] = marker;
+      } else {
+        marker.setLatLng(point.position);
+        marker.setIcon(createMapPointIcon(point.kind, isSelected));
+      }
+      const showLabel = !!point.name && (currentZoom >= 16 || isSelected);
+      const existingLabel = mapPointLabelMarkersRef.current[point.id];
+      if (showLabel && point.name) {
+        if (!existingLabel) {
+          const label = L.marker(point.position, {
+            icon: createMapPointLabelIcon(point.name, point.kind),
+            zIndexOffset: 390,
+          }).addTo(mapRef.current);
+          label.on("click", (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e.originalEvent);
+            onMapPointClickRef.current?.(point.id);
+          });
+          mapPointLabelMarkersRef.current[point.id] = label;
+        } else {
+          existingLabel.setLatLng(point.position);
+          existingLabel.setIcon(createMapPointLabelIcon(point.name, point.kind));
+        }
+      } else if (existingLabel) {
+        mapRef.current.removeLayer(existingLabel);
+        delete mapPointLabelMarkersRef.current[point.id];
+      }
+    }
+  }, [mapPoints, selectedMapPointId, currentZoom]);
 
   // Customer cable line draft preview: draw/edit/extend ke points.
   // Beech wale points kheench sakte ho, point par right-click se hata sakte ho,

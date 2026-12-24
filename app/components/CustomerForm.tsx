@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { normalizeFranchise, type Customer } from "@/lib/customer";
+import { dpOutputHisaab } from "@/lib/hisaab";
 
 export interface CustomerFormData {
   name: string;
@@ -26,7 +27,9 @@ interface CustomerFormProps {
     dp_number: string;
     franchise?: string | null;
     cable?: { franchise?: string | null } | null;
+    outputs?: Array<{ output_no: number }>;
   }>;
+  customers?: Array<{ id: string; dp_id: string | null; output_no: number | null }>;
   initialData?: Customer | null;
   onSubmit: (data: CustomerFormData) => void;
   onCancel: () => void;
@@ -37,7 +40,7 @@ const inputClass =
   "w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent";
 const labelClass = "block text-xs font-medium text-slate-400";
 
-export function CustomerForm({ latitude, longitude, dps, initialData, onSubmit, onCancel, isLoading }: CustomerFormProps) {
+export function CustomerForm({ latitude, longitude, dps, customers = [], initialData, onSubmit, onCancel, isLoading }: CustomerFormProps) {
   const [name, setName] = useState("");
   const [userId, setUserId] = useState("");
   const [mobile, setMobile] = useState("");
@@ -85,6 +88,15 @@ export function CustomerForm({ latitude, longitude, dps, initialData, onSubmit, 
   const franchiseDps = dpsWithFranchise.filter((dp) => dp.franchise === franchise);
   const otherDps = dpsWithFranchise.filter((dp) => dp.franchise !== franchise);
   const sortedDps = [...franchiseDps, ...otherDps];
+
+  // Chuni DP ke output ka hisaab: kaun se khaali hain, kaun se bhare.
+  const chosenDp = dps.find((dp) => dp.id === dpId);
+  const outputHisaab = chosenDp
+    ? dpOutputHisaab(chosenDp, customers, initialData?.id || null)
+    : null;
+  const chosenOutputNo = outputNo.trim() ? Number(outputNo) : null;
+  const outputBharaHai =
+    !!outputHisaab && chosenOutputNo != null && outputHisaab.bhareNumbers.includes(chosenOutputNo);
 
   const handleDpChange = (nextDpId: string) => {
     setDpId(nextDpId);
@@ -210,6 +222,40 @@ export function CustomerForm({ latitude, longitude, dps, initialData, onSubmit, 
               placeholder="e.g., 3"
               className={inputClass}
             />
+            {outputHisaab && outputHisaab.total > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-xs text-slate-400">
+                  Output: {outputHisaab.bhare} bhare, {outputHisaab.khaali} khaali
+                </p>
+                {outputHisaab.khaaliNumbers.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {outputHisaab.khaaliNumbers.map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setOutputNo(String(n))}
+                        className={`min-h-9 rounded-lg border px-2.5 text-xs font-bold transition-colors ${
+                          chosenOutputNo === n
+                            ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
+                            : "border-slate-700 bg-slate-800 text-slate-300 hover:border-emerald-500 hover:text-emerald-300"
+                        }`}
+                        aria-label={`Khaali output ${n} chuno`}
+                      >
+                        {n} khaali
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {outputBharaHai && (
+                  <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs font-semibold text-amber-300" role="alert">
+                    Chetaavni: Output {chosenOutputNo} par pehle se koi customer juda hai. Khaali output chuno, warna do customer ek hi output par ho jayenge.
+                  </p>
+                )}
+              </div>
+            )}
+            {chosenDp && outputHisaab && outputHisaab.total === 0 && (
+              <p className="text-xs text-slate-500">Is DP par abhi output bane nahi hain. DP panel mein splitter/output jodo to khaali output yahan dikhenge.</p>
+            )}
           </div>
           <div className="space-y-2">
             <label className={labelClass}>Power (dBm)</label>

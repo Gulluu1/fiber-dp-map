@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logActivity } from "@/lib/activity-server";
 import { createClient } from "@supabase/supabase-js";
 
 const CORE_SIZE_OPTIONS = [1, 2, 4, 6, 12, 24, 48, 96, 120, 144, 200, 288];
@@ -65,6 +66,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    await logActivity(supabase, request.headers.get("x-user-role"), "joda", "Cable", data.name);
     return NextResponse.json({ cable: data }, { status: 201 });
   } catch (err) {
     return NextResponse.json(

@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import Link from "next/link";
+import { dpOutputHisaab } from "@/lib/hisaab";
 
 interface DP {
   id: string;
@@ -43,6 +44,7 @@ export default function DPsPage() {
   const isOwner = role === "owner";
 
   const [dps, setDps] = useState<DP[]>([]);
+  const [customers, setCustomers] = useState<Array<{ id: string; dp_id: string | null; output_no: number | null }>>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [franchiseFilter, setFranchiseFilter] = useState<"ALL" | "GTPL" | "RADINET">("ALL");
@@ -63,12 +65,15 @@ export default function DPsPage() {
 
   const fetchDps = async () => {
     try {
-      const [res, routesRes] = await Promise.all([
+      const [res, routesRes, customersRes] = await Promise.all([
         fetch("/api/dps", { headers: { "x-user-role": role || "" } }),
         fetch("/api/cable-routes", { headers: { "x-user-role": role || "" } }),
+        fetch("/api/customers", { headers: { "x-user-role": role || "" } }),
       ]);
       const data = await res.json();
       const routesData = await routesRes.json().catch(() => ({}));
+      const customersData = await customersRes.json().catch(() => ({}));
+      if (customersData.customers) setCustomers(customersData.customers);
       if (data.dps) {
         setDps(data.dps);
       }
@@ -299,7 +304,7 @@ export default function DPsPage() {
                     <td className="px-4 py-3 font-mono text-slate-300">{dp.input_core_no}</td>
                     <td className="px-4 py-3 font-mono text-slate-300">{dp.power_dbm}</td>
                     <td className="px-4 py-3">
-                      <span className="text-sm text-slate-400">{dp.outputs?.length || 0} outputs</span>
+                      <span className="text-sm text-slate-400">{dpOutputHisaab(dp, customers).bhare} bhare, {dpOutputHisaab(dp, customers).khaali} khaali</span>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-400 font-mono">
                       {dp.latitude.toFixed(6)}, {dp.longitude.toFixed(6)}

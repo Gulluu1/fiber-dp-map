@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { logActivity } from "@/lib/activity-server";
 
 function getSupabaseAdmin() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -120,6 +121,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    await logActivity(supabase, request.headers.get("x-user-role"), "joda", "DP", data.dp_number);
     return NextResponse.json({ dp: data }, { status: 201 });
   } catch (err) {
     return NextResponse.json(

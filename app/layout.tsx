@@ -3,6 +3,7 @@ import "./globals.css";
 import { AuthProvider } from "@/app/providers/AuthProvider";
 import { ThemeProvider } from "@/app/providers/ThemeProvider";
 import { Header } from "@/app/components/Header";
+import { OfflineSupport } from "@/app/components/OfflineSupport";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -27,6 +28,7 @@ export default function RootLayout({
           <AuthProvider>
             <Header />
             <main className="flex-1 pt-16">{children}</main>
+            <OfflineSupport />
           </AuthProvider>
         </ThemeProvider>
       </body>

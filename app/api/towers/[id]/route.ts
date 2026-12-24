@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logActivity } from "@/lib/activity-server";
 import { createClient } from "@supabase/supabase-js";
 
 function getSupabaseAdmin() {
@@ -65,6 +66,7 @@ export async function PUT(
       return NextResponse.json({ error: "Tower not found" }, { status: 404 });
     }
 
+    await logActivity(supabase, request.headers.get("x-user-role"), "badla", "Tower", data.name);
     return NextResponse.json({ tower: data });
   } catch (err) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
@@ -117,6 +119,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Tower not found" }, { status: 404 });
   }
 
+  await logActivity(supabase, request.headers.get("x-user-role"), "hataya", "Tower", "Tower");
   return NextResponse.json({
     success: true,
     deleted_route_count: deletedRoutes?.length || 0,

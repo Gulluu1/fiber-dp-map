@@ -13,6 +13,9 @@ import { CustomerForm, type CustomerFormData } from "@/app/components/CustomerFo
 import { CustomerDetailPanel } from "@/app/components/CustomerDetailPanel";
 import { PhotoSection } from "@/app/components/PhotoSection";
 import { customerRouteLatLngs, formatCustomerExpiry, routeLengthMeters, type Customer } from "@/lib/customer";
+import { dpOutputHisaab } from "@/lib/hisaab";
+import { mapPointLabel, type MapPoint } from "@/lib/map-point";
+import { MapPointPanel } from "@/app/components/MapPointPanel";
 
 const Map = dynamic(() => import("@/app/components/Map").then((mod) => mod.Map), {
   ssr: false,
@@ -119,6 +122,12 @@ export default function MapPage() {
   const [pendingCustomerLocation, setPendingCustomerLocation] = useState<[number, number] | null>(null);
   const [showCustomerForm, setShowCustomerForm] = useState(false);
   const [showCustomerLines, setShowCustomerLines] = useState(true);
+  // Pole / Joint point
+  const [mapPoints, setMapPoints] = useState<MapPoint[]>([]);
+  const [mapPointsTableMissing, setMapPointsTableMissing] = useState(false);
+  const [addingMapPoint, setAddingMapPoint] = useState(false);
+  const [pendingMapPointLocation, setPendingMapPointLocation] = useState<[number, number] | null>(null);
+  const [selectedMapPoint, setSelectedMapPoint] = useState<MapPoint | null>(null);
   // Customer cable line draw/edit/extend draft (DP se ghar tak ke points [lat, lng]).
   const [customerRouteDraft, setCustomerRouteDraft] = useState<{
     customerId: string;
@@ -136,7 +145,7 @@ export default function MapPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{
-    kind: "route" | "dp" | "tower" | "customer" | "customer-route";
+    kind: "route" | "dp" | "tower" | "customer" | "customer-route" | "map-point";
     id: string;
     title: string;
     details: string[];
@@ -226,12 +235,13 @@ export default function MapPage() {
   const fetchData = useCallback(async () => {
     if (!role) return;
     try {
-      const [dpsRes, cablesRes, towersRes, routesRes, customersRes] = await Promise.all([
+      const [dpsRes, cablesRes, towersRes, routesRes, customersRes, mapPointsRes] = await Promise.all([
         fetch("/api/dps", { headers: { "x-user-role": role || "" } }),
         fetch("/api/cables", { headers: { "x-user-role": role || "" } }),
         fetch("/api/towers", { headers: { "x-user-role": role || "" } }),
         fetch("/api/cable-routes", { headers: { "x-user-role": role || "" } }),
         fetch("/api/customers", { headers: { "x-user-role": role || "" } }),
+        fetch("/api/map-points", { headers: { "x-user-role": role || "" } }),
       ]);
 
       const dpsData = await dpsRes.json();
@@ -239,6 +249,9 @@ export default function MapPage() {
       const towersData = await towersRes.json();
       const routesData = await routesRes.json();
       const customersData = await customersRes.json().catch(() => ({}));
+      const mapPointsData = await mapPointsRes.json().catch(() => ({}));
+      if (mapPointsData.points) setMapPoints(mapPointsData.points);
+      setMapPointsTableMissing(!!mapPointsData.tableMissing);
 
       if (dpsData.dps) setDps(dpsData.dps);
       if (cablesData.cables) setCables(cablesData.cables);
@@ -265,6 +278,15 @@ export default function MapPage() {
     }
   }, [authLoading, fetchData]);
 
+  // Net wapas aate hi taaza data le aao (offline mein aakhri jaankari dikhti hai).
+  useEffect(() => {
+    const handleOnline = () => {
+      void fetchData();
+    };
+    window.addEventListener("balaji-online", handleOnline);
+    return () => window.removeEventListener("balaji-online", handleOnline);
+  }, [fetchData]);
+
   // Auto-zoom to first DP on initial load
   useEffect(() => {
     if (!isLoading && dps.length > 0) {
@@ -286,6 +308,12 @@ export default function MapPage() {
           return { ...prev, coordinates: coords, history: [...prev.history, prev.coordinates] };
         });
       }
+      return;
+    }
+    if (addingMapPoint) {
+      setAddingMapPoint(false);
+      setSelectedMapPoint(null);
+      setPendingMapPointLocation([lat, lng]);
       return;
     }
     if (addingCustomer) {
@@ -411,6 +439,124 @@ export default function MapPage() {
     setEditingCustomer(null);
     setAddingCustomer(false);
     setError("");
+  };
+
+  // ---- Pole / Joint point ----
+  const startAddMapPoint = () => {
+    if (addingMapPoint) {
+      setAddingMapPoint(false);
+      setPendingMapPointLocation(null);
+      setError("");
+      return;
+    }
+    if (mapPointsTableMissing) {
+      setError("Pole/Joint wali table abhi bani nahi hai. Pehle Supabase SQL Editor mein Pole/Joint wala SQL chalao, phir point dalega.");
+      return;
+    }
+    setAddingMapPoint(true);
+    setPendingMapPointLocation(null);
+    setSelectedMapPoint(null);
+    setAddingCustomer(false);
+    setAddingMarker(false);
+    setSettingTower(false);
+    setDrawingCableRoute(false);
+    setMeasuring(false);
+    setShowForm(false);
+    setShowTowerForm(false);
+    setShowCableRouteForm(false);
+    setShowCustomerForm(false);
+    setSelectedCustomer(null);
+    setSelectedDp(null);
+    setSelectedRoute(null);
+    setSelectedTower(null);
+    setError("");
+  };
+
+  const selectMapPoint = (id: string) => {
+    if (measuring || drawingCableRoute || addingMarker || settingTower || addingCustomer || addingMapPoint || customerRouteDraft) return;
+    const point = mapPoints.find((item) => item.id === id);
+    if (!point) return;
+    setHoverInfo(null);
+    setPendingMapPointLocation(null);
+    setSelectedMapPoint(point);
+    setSelectedDp(null);
+    setSelectedRoute(null);
+    setSelectedTower(null);
+    setSelectedCustomer(null);
+    setError("");
+    focusMapPoint(point.latitude, point.longitude, 17);
+  };
+
+  const handleSaveMapPoint = async (data: { kind: "pole" | "joint"; name: string; note: string }) => {
+    setIsSubmitting(true);
+    setError("");
+    const isEditing = !!selectedMapPoint;
+    const res = await fetch(isEditing ? `/api/map-points/${selectedMapPoint!.id}` : "/api/map-points", {
+      method: isEditing ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      body: JSON.stringify({
+        kind: data.kind,
+        name: data.name || null,
+        note: data.note || null,
+        ...(isEditing || !pendingMapPointLocation
+          ? {}
+          : { latitude: pendingMapPointLocation[0], longitude: pendingMapPointLocation[1] }),
+      }),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setIsSubmitting(false);
+      if (result.code === "MAP_POINTS_TABLE_MISSING") setMapPointsTableMissing(true);
+      setError(result.error || "Pole/Joint save nahi hua.");
+      return;
+    }
+    if (isEditing) {
+      setMapPoints((prev) => prev.map((item) => (item.id === result.point.id ? result.point : item)));
+    } else {
+      setMapPoints((prev) => [result.point, ...prev]);
+    }
+    setSelectedMapPoint(result.point);
+    setPendingMapPointLocation(null);
+    setIsSubmitting(false);
+    setSuccessMessage(isEditing ? "Pole/Joint update ho gaya." : "Pole/Joint map par jud gaya.");
+    window.setTimeout(() => setSuccessMessage(""), 4000);
+  };
+
+  const requestDeleteMapPoint = () => {
+    if (!isOwner || !selectedMapPoint) return;
+    setError("");
+    setSuccessMessage("");
+    setDeleteConfirm({
+      kind: "map-point",
+      id: selectedMapPoint.id,
+      title: selectedMapPoint.kind === "pole" ? "Pole hatayein?" : "Joint hatayein?",
+      details: [mapPointLabel(selectedMapPoint)],
+      warning: "Hatane ke baad ye point map se chala jayega.",
+    });
+  };
+
+  const handleDeleteMapPoint = async (id: string) => {
+    if (!isOwner) return;
+    setIsDeleting(id);
+    try {
+      const res = await fetch(`/api/map-points/${id}`, {
+        method: "DELETE",
+        headers: { "x-user-role": role || "" },
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(result.error || "Pole/Joint nahi hata.");
+        return;
+      }
+      setMapPoints((prev) => prev.filter((item) => item.id !== id));
+      setSelectedMapPoint(null);
+      setSuccessMessage("Pole/Joint hat gaya.");
+      window.setTimeout(() => setSuccessMessage(""), 4000);
+    } catch {
+      setError("Network error: Pole/Joint nahi hata. Internet check karke dobara try karo.");
+    } finally {
+      setIsDeleting(null);
+    }
   };
 
   const handleSaveCustomer = async (data: CustomerFormData) => {
@@ -1767,6 +1913,8 @@ export default function MapPage() {
       void handleDeleteCustomer(id);
     } else if (kind === "customer-route") {
       void handleDeleteCustomerRoute(id);
+    } else if (kind === "map-point") {
+      void handleDeleteMapPoint(id);
     } else {
       void handleDeleteTower(id);
     }
@@ -1889,6 +2037,8 @@ export default function MapPage() {
     setSelectedRoute(null);
     setSelectedTower(null);
     setSelectedCustomer(null);
+    setSelectedMapPoint(null);
+    setPendingMapPointLocation(null);
   };
 
   // Right-click menu se Measure / View Info
@@ -2025,13 +2175,14 @@ export default function MapPage() {
   // Hover jaankari: map point ke upar box nahi, fixed right side card.
   // Koi panel/mode khula ho to hover card nahi dikhta — ek samay par ek hi box.
   const panelOpen = showForm || showTowerForm || selectedDp || selectedRoute || selectedTower ||
-    showMeasureSaveForm || showCableRouteForm || editingRouteId || showCustomerForm || selectedCustomer;
+    showMeasureSaveForm || showCableRouteForm || editingRouteId || showCustomerForm || selectedCustomer ||
+    selectedMapPoint || pendingMapPointLocation;
   const hoverDp = hoverInfo?.kind === "dp" ? dps.find((dp) => dp.id === hoverInfo.id) : undefined;
   const hoverTower = hoverInfo?.kind === "tower" ? towers.find((t) => t.id === hoverInfo.id) : undefined;
   const hoverRoute = hoverInfo?.kind === "route" ? cableRoutes.find((r) => r.id === hoverInfo.id) : undefined;
   const hoverCustomer = hoverInfo?.kind === "customer" ? customers.find((c) => c.id === hoverInfo.id) : undefined;
   const showHoverCard = !!hoverInfo && !panelOpen && !measuring && !drawingCableRoute && !customerRouteDraft &&
-    !addingMarker && !settingTower && !addingCustomer && !!(hoverDp || hoverTower || hoverRoute || hoverCustomer);
+    !addingMarker && !settingTower && !addingCustomer && !addingMapPoint && !!(hoverDp || hoverTower || hoverRoute || hoverCustomer);
 
   return (
     <div className="flex h-[calc(100dvh-4rem)] bg-slate-950">
@@ -2124,6 +2275,23 @@ export default function MapPage() {
             </svg>
           </button>
 
+          {/* Pole/Joint Button - Owner + Engineer dono */}
+          <button
+            onClick={startAddMapPoint}
+            disabled={addingMarker || settingTower || drawingCableRoute || measuring || !!editingRouteId || addingCustomer}
+            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-slate-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-slate-600/50 transition-all hover:bg-slate-500 hover:shadow-2xl hover:shadow-slate-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            title={addingMapPoint ? "Cancel Pole/Joint" : "Pole / Joint dalo"}
+            aria-label={addingMapPoint ? "Cancel Pole/Joint" : "Pole / Joint dalo"}
+            aria-pressed={addingMapPoint}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+              <path d="M12 3v18" />
+              <path d="M5 6h14" />
+              <path d="M7 10h10" />
+              <circle cx="12" cy="17" r="2.4" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+
           {/* Customer drop line chalu/band */}
           {customers.length > 0 && (
             <button
@@ -2143,7 +2311,7 @@ export default function MapPage() {
       )}
 
       {/* Mobile search: DP / Tower / Cable dhundho (sample 2) */}
-      {!measuring && !drawingCableRoute && !addingMarker && !settingTower && !addingCustomer && !showForm && !showTowerForm && !showCableRouteForm && !showMeasureSaveForm && !showCustomerForm && !editingRouteId && (
+      {!measuring && !drawingCableRoute && !addingMarker && !settingTower && !addingCustomer && !addingMapPoint && !showForm && !showTowerForm && !showCableRouteForm && !showMeasureSaveForm && !showCustomerForm && !editingRouteId && (
         <div
           className="fixed left-3 right-[76px] top-[72px] z-[870] sm:hidden"
           onBlur={(event) => {
@@ -2240,6 +2408,7 @@ export default function MapPage() {
                 <p>Input Core: {hoverDp.input_core_no}</p>
                 <p>Power: {hoverDp.power_dbm} dBm</p>
                 <p>Splitter: {hoverDp.outputs.length > 0 ? `1x${hoverDp.outputs.length}` : "Nahi laga"}</p>
+                <p>Output: {dpOutputHisaab(hoverDp, customers).bhare} bhare, {dpOutputHisaab(hoverDp, customers).khaali} khaali</p>
                 {hoverDp.outputs.map((o) => (
                   <p key={o.id}>Output {o.output_no} · {o.colour} · {o.power_dbm} dBm</p>
                 ))}
@@ -2507,7 +2676,7 @@ export default function MapPage() {
       {/* Main content: Map + Side Panel */}
       <div className="flex-1 flex relative">
         {/* Map - takes remaining space, shifts left when panel open */}
-        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm || showCustomerForm || selectedCustomer) ? 'map-with-panel' : ''} ${measuring && isOwner && !showMeasureSaveForm ? 'sm:mr-[340px]' : ''}`}>
+        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm || showCustomerForm || selectedCustomer || selectedMapPoint || pendingMapPointLocation) ? 'map-with-panel' : ''} ${measuring && isOwner && !showMeasureSaveForm ? 'sm:mr-[340px]' : ''}`}>
           <Map
             center={mapCenter}
             zoom={mapZoom}
@@ -2553,6 +2722,14 @@ export default function MapPage() {
             onCustomerRoutePointMove={moveCustomerRoutePoint}
             onCustomerRoutePointRemove={removeCustomerRoutePoint}
             onCustomerRouteInsertPoint={insertCustomerRoutePoint}
+            mapPoints={mapPoints.map((point) => ({
+              id: point.id,
+              kind: point.kind,
+              name: point.name,
+              position: [point.latitude, point.longitude] as [number, number],
+            }))}
+            selectedMapPointId={selectedMapPoint?.id || null}
+            onMapPointClick={selectMapPoint}
           />
 
           {/* Adding marker indicator */}
@@ -2565,6 +2742,12 @@ export default function MapPage() {
           {addingCustomer && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-sky-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse">
               Customer ke ghar par click karo
+            </div>
+          )}
+
+          {addingMapPoint && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-slate-500/90 text-white text-sm font-medium shadow-lg animate-pulse">
+              Pole ya Joint ki jagah par click karo
             </div>
           )}
 
@@ -2606,7 +2789,7 @@ export default function MapPage() {
         </div>
 
         {/* Side Panel - Form / Detail / Route / Tower / Measure Save Form */}
-        {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm || showCableRouteForm || editingRouteId || showCustomerForm || selectedCustomer) && (
+        {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm || showCableRouteForm || editingRouteId || showCustomerForm || selectedCustomer || selectedMapPoint || pendingMapPointLocation) && (
           <div className="fixed z-[900] flex max-h-[52dvh] animate-slide-in-right flex-col overflow-hidden inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] rounded-t-3xl sm:inset-x-auto sm:top-16 sm:bottom-0 sm:right-0 sm:max-h-none sm:w-[440px] lg:w-[480px] sm:rounded-none">
             <div className="flex h-full min-h-0 flex-col bg-slate-900 border-t border-slate-800 shadow-2xl shadow-black/50 sm:border-l sm:border-t-0">
               {/* Add/Edit DP Form */}
@@ -2707,6 +2890,7 @@ export default function MapPage() {
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                   <DPDetailPanel
                     dp={selectedDp}
+                    customers={customers}
                     onClose={closeDetail}
                     onEdit={() => {
                       if (selectedDp) startEditDp(selectedDp);
@@ -2753,6 +2937,7 @@ export default function MapPage() {
                     latitude={editingCustomer ? editingCustomer.latitude : pendingCustomerLocation![0]}
                     longitude={editingCustomer ? editingCustomer.longitude : pendingCustomerLocation![1]}
                     dps={dps}
+                    customers={customers}
                     initialData={editingCustomer}
                     onSubmit={handleSaveCustomer}
                     onCancel={cancelCustomerForm}
@@ -2777,6 +2962,23 @@ export default function MapPage() {
                     onEditRoute={() => startCustomerRouteDraft(selectedCustomer, "edit")}
                     onExtendRoute={() => startCustomerRouteDraft(selectedCustomer, "extend")}
                     onDeleteRoute={() => requestDeleteCustomerRoute(selectedCustomer)}
+                  />
+                </div>
+              )}
+
+              {/* Pole / Joint Panel */}
+              {(selectedMapPoint || pendingMapPointLocation) && !showForm && !showCustomerForm && !selectedDp && !selectedRoute && !selectedTower && !selectedCustomer && (
+                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                  <MapPointPanel
+                    point={selectedMapPoint}
+                    latitude={selectedMapPoint ? selectedMapPoint.latitude : pendingMapPointLocation![0]}
+                    longitude={selectedMapPoint ? selectedMapPoint.longitude : pendingMapPointLocation![1]}
+                    isOwner={isOwner}
+                    isLoading={isSubmitting}
+                    isDeleting={isDeleting === selectedMapPoint?.id}
+                    onSave={handleSaveMapPoint}
+                    onDelete={requestDeleteMapPoint}
+                    onClose={closeDetail}
                   />
                 </div>
               )}

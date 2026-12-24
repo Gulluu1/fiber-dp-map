@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logActivity } from "@/lib/activity-server";
 import { createClient } from "@supabase/supabase-js";
 import {
   cableAllowedForRoute,
@@ -143,6 +144,7 @@ export async function PUT(
     // map par waisi hi dikhti rahegi aur extend hua nahi lagega.
     const deletedDuplicateIds = await deleteStaleDuplicatesAfterEdit(supabase, currentRoute);
 
+    await logActivity(supabase, request.headers.get("x-user-role"), "badla", "Cable line", `${data.length_meters} m wali line`);
     return NextResponse.json({
       route: { ...data, core_number: data.route_geometry?.core_number ?? routeCoreNumber },
       deleted_duplicate_ids: deletedDuplicateIds,
@@ -181,6 +183,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Route not found" }, { status: 404 });
   }
 
+  await logActivity(supabase, request.headers.get("x-user-role"), "hataya", "Cable line", "Cable line");
   return NextResponse.json({
     success: true,
     deleted_route_count: deletedIds.length,

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logActivity } from "@/lib/activity-server";
 import { getSupabaseAdmin } from "@/lib/customer-server";
 import {
   PHOTO_BUCKET,
@@ -49,10 +50,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   if (!data?.photo_path) {
-    return NextResponse.json({ photoUrl: null, setupMissing: false });
+    await logActivity(supabase, role, "hataya", "Photo", kind === "dp" ? "DP photo" : "Tower photo");
+  return NextResponse.json({ photoUrl: null, setupMissing: false });
   }
   try {
     const photoUrl = await signedUrl(supabase, data.photo_path);
+    await logActivity(supabase, role, "joda", "Photo", kind === "dp" ? "DP photo" : "Tower photo");
     return NextResponse.json({ photoUrl, setupMissing: false });
   } catch (err) {
     if (isPhotoSetupMissing(err as { message?: string })) {

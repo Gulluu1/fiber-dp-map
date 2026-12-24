@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logActivity } from "@/lib/activity-server";
 import {
   CUSTOMERS_TABLE_MISSING_MESSAGE,
   CUSTOMER_ROUTE_SQL_MESSAGE,
@@ -68,6 +69,7 @@ export async function PUT(
       if (!routeData) {
         return NextResponse.json({ error: "Customer nahi mila." }, { status: 404 });
       }
+      await logActivity(supabaseRoute, role, "badla", "Customer cable line", routeData.name);
       return NextResponse.json({ customer: routeData });
     }
 
@@ -119,6 +121,7 @@ export async function PUT(
       return NextResponse.json({ error: "Customer nahi mila." }, { status: 404 });
     }
 
+    await logActivity(supabase, role, "badla", "Customer", data.name);
     return NextResponse.json({ customer: data });
   } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
@@ -159,5 +162,6 @@ export async function DELETE(
     return NextResponse.json({ error: "Customer nahi mila." }, { status: 404 });
   }
 
+  await logActivity(supabase, role, "hataya", "Customer", "Customer");
   return NextResponse.json({ success: true });
 }

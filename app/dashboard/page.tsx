@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { OwnerSettings } from "@/app/components/OwnerSettings";
 import { BackupExportCard } from "@/app/components/BackupExportCard";
+import { CoreHisaabCard } from "@/app/components/CoreHisaabCard";
+import { BadlavRecordCard } from "@/app/components/BadlavRecordCard";
 import Link from "next/link";
 
 interface Stats {
@@ -36,6 +38,8 @@ export default function DashboardPage() {
     totalCustomers: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [cables, setCables] = useState<Array<{ id: string; name: string; franchise: string; core_count: number }>>([]);
+  const [dps, setDps] = useState<Array<{ dp_number: string; cable_id: string; input_core_no: number }>>([]);
   const [error, setError] = useState("");
 
   const fetchStats = async () => {
@@ -52,6 +56,8 @@ export default function DashboardPage() {
 
       const cables = cablesData.cables || [];
       const dps = dpsData.dps || [];
+      setCables(cables);
+      setDps(dps);
 
       let totalOutputs = 0;
       let gtplDps = 0;
@@ -83,6 +89,16 @@ export default function DashboardPage() {
       fetchStats();
     }
   }, [authLoading]);
+
+  // Net wapas aate hi taaza data le aao.
+  useEffect(() => {
+    const handleOnline = () => {
+      void fetchStats();
+    };
+    window.addEventListener("balaji-online", handleOnline);
+    return () => window.removeEventListener("balaji-online", handleOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (authLoading) {
     return (
@@ -180,6 +196,12 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Core ka hisaab: kaun si core kis DP ko, kaun si khaali */}
+      <CoreHisaabCard cables={cables} dps={dps} />
+
+      {/* Owner-only: Badlav record (Engineer ko nahi dikhta) */}
+      <BadlavRecordCard />
 
       {/* Owner-only: Backup/Export (Engineer ko nahi dikhta) */}
       <BackupExportCard />

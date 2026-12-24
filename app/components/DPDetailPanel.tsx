@@ -3,6 +3,7 @@
 import { useAuth } from "@/app/providers/AuthProvider";
 import { OutputsManager } from "@/app/components/OutputsManager";
 import { PhotoSection } from "@/app/components/PhotoSection";
+import { dpOutputHisaab, shortNumberList } from "@/lib/hisaab";
 
 interface DPDetailPanelProps {
   dp: {
@@ -28,6 +29,7 @@ interface DPDetailPanelProps {
       power_dbm: number;
     }>;
   } | null;
+  customers?: Array<{ id: string; dp_id: string | null; output_no: number | null }>;
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -37,6 +39,7 @@ interface DPDetailPanelProps {
 
 export function DPDetailPanel({
   dp,
+  customers = [],
   onClose,
   onEdit,
   onDelete,
@@ -47,6 +50,8 @@ export function DPDetailPanel({
   const isOwner = role === "owner";
 
   if (!dp) return null;
+
+  const outputHisaab = dpOutputHisaab(dp, customers);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col min-w-0 animate-slide-in-right">
@@ -85,6 +90,23 @@ export function DPDetailPanel({
           <div className="col-span-3">
             <DetailItem label="Coordinates" value={`${dp.latitude.toFixed(6)}, ${dp.longitude.toFixed(6)}`} />
           </div>
+        </div>
+
+        <div className="rounded-lg border border-slate-700 bg-slate-800/50 p-3">
+          <p className="text-sm font-semibold text-white">
+            Output: {outputHisaab.bhare} bhare, {outputHisaab.khaali} khaali
+            {outputHisaab.total > 0 ? ` (kul ${outputHisaab.total})` : ""}
+          </p>
+          {outputHisaab.total > 0 ? (
+            <p className="mt-1 text-xs text-slate-400">
+              Khaali output: {shortNumberList(outputHisaab.khaaliNumbers)}
+              {outputHisaab.bhareNumbers.length > 0
+                ? ` · Bhare output: ${shortNumberList(outputHisaab.bhareNumbers)}`
+                : ""}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-slate-400">Abhi is DP par output bane nahi hain.</p>
+          )}
         </div>
 
         <div className="border-t border-slate-800 pt-4">

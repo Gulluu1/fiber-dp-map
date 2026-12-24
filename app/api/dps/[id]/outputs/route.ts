@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logActivity } from "@/lib/activity-server";
 import { createClient } from "@supabase/supabase-js";
 
 function getSupabaseAdmin() {
@@ -104,6 +105,7 @@ export async function POST(
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    await logActivity(supabase, request.headers.get("x-user-role"), "joda", "DP output", `Output ${data.output_no}`);
     return NextResponse.json({ output: data }, { status: 201 });
   } catch (err) {
     return NextResponse.json(
