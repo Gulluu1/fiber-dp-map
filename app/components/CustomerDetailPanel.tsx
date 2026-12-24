@@ -15,6 +15,11 @@ interface CustomerDetailPanelProps {
   onDelete: () => void;
   isDeleting: boolean;
   isOwner: boolean;
+  onMeasure?: () => void;
+  onDrawRoute?: () => void;
+  onEditRoute?: () => void;
+  onExtendRoute?: () => void;
+  onDeleteRoute?: () => void;
 }
 
 function InfoBox({ label, value }: { label: string; value: string }) {
@@ -26,7 +31,7 @@ function InfoBox({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function CustomerDetailPanel({ customer, dpNumber, onClose, onEdit, onDelete, isDeleting, isOwner }: CustomerDetailPanelProps) {
+export function CustomerDetailPanel({ customer, dpNumber, onClose, onEdit, onDelete, isDeleting, isOwner, onMeasure, onDrawRoute, onEditRoute, onExtendRoute, onDeleteRoute }: CustomerDetailPanelProps) {
   const status = customerExpiryStatus(customer.expiry_date);
   const statusColor = customerStatusColors[status];
 
@@ -83,6 +88,16 @@ export function CustomerDetailPanel({ customer, dpNumber, onClose, onEdit, onDel
           <InfoBox label="DP Output" value={customer.output_no != null ? `Output ${customer.output_no}` : "—"} />
           <InfoBox label="Power" value={customer.power_dbm != null ? `${customer.power_dbm} dBm` : "—"} />
           <InfoBox label="Expiry" value={customer.expiry_date || "—"} />
+          <InfoBox
+            label="Cable line"
+            value={
+              customer.route_length_meters != null
+                ? `${customer.route_length_meters} m (draw ki hui)`
+                : dpNumber
+                  ? "Seedhi line (draw nahi ki)"
+                  : "DP nahi judi"
+            }
+          />
         </div>
 
         {customer.note && (
@@ -100,6 +115,45 @@ export function CustomerDetailPanel({ customer, dpNumber, onClose, onEdit, onDel
       </div>
 
       <div className="flex flex-col gap-3 p-4 border-t border-slate-800 bg-white/95 dark:bg-slate-900/50 flex-shrink-0">
+        {isOwner && (
+          <>
+            <button
+              onClick={onMeasure}
+              className="min-h-12 w-full rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-violet-500"
+            >
+              Measure from here
+            </button>
+            {customer.route_length_meters == null ? (
+              <button
+                onClick={onDrawRoute}
+                className="min-h-12 w-full rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-500"
+              >
+                DP se ghar tak cable line banao
+              </button>
+            ) : (
+              <div className="flex gap-3">
+                <button
+                  onClick={onEditRoute}
+                  className="min-h-12 flex-1 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-500"
+                >
+                  Line Edit
+                </button>
+                <button
+                  onClick={onExtendRoute}
+                  className="min-h-12 flex-1 rounded-lg bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-500"
+                >
+                  Line Extend
+                </button>
+                <button
+                  onClick={onDeleteRoute}
+                  className="min-h-12 flex-1 rounded-lg bg-red-600/80 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-red-500"
+                >
+                  Line Delete
+                </button>
+              </div>
+            )}
+          </>
+        )}
         <div className="flex gap-3">
           <button
             onClick={onEdit}

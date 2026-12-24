@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { Customer } from "@/lib/customer";
+import { normalizeFranchise, type Customer } from "@/lib/customer";
 
 export interface CustomerFormData {
   name: string;
@@ -21,7 +21,12 @@ export interface CustomerFormData {
 interface CustomerFormProps {
   latitude: number;
   longitude: number;
-  dps: Array<{ id: string; dp_number: string; franchise: "GTPL" | "RADINET" }>;
+  dps: Array<{
+    id: string;
+    dp_number: string;
+    franchise?: string | null;
+    cable?: { franchise?: string | null } | null;
+  }>;
   initialData?: Customer | null;
   onSubmit: (data: CustomerFormData) => void;
   onCancel: () => void;
@@ -70,14 +75,22 @@ export function CustomerForm({ latitude, longitude, dps, initialData, onSubmit, 
     }
   }, [initialData]);
 
-  // Franchise badle to dusri franchise ki DP chuni na reh jaye.
-  const franchiseDps = dps.filter((dp) => dp.franchise === franchise);
-  useEffect(() => {
-    if (dpId && !franchiseDps.some((dp) => dp.id === dpId)) {
-      setDpId("");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [franchise]);
+  // DP ki franchise saaf karke pehchano — DP par na mile to uski cable se lo.
+  // List kabhi khaali na rahe: chuni franchise ki DP pehle, baaki DP uske baad.
+  // DP chunne par franchise khud us DP wali ho jati hai.
+  const dpsWithFranchise = dps.map((dp) => ({
+    ...dp,
+    franchise: normalizeFranchise(dp.franchise) || normalizeFranchise(dp.cable?.franchise),
+  }));
+  const franchiseDps = dpsWithFranchise.filter((dp) => dp.franchise === franchise);
+  const otherDps = dpsWithFranchise.filter((dp) => dp.franchise !== franchise);
+  const sortedDps = [...franchiseDps, ...otherDps];
+
+  const handleDpChange = (nextDpId: string) => {
+    setDpId(nextDpId);
+    const chosen = dpsWithFranchise.find((dp) => dp.id === nextDpId);
+    if (chosen?.franchise) setFranchise(chosen.franchise);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,16 +180,21 @@ export function CustomerForm({ latitude, longitude, dps, initialData, onSubmit, 
 
         <div className="space-y-2">
           <label className={labelClass}>Kaun si DP se connection gaya</label>
-          <select value={dpId} onChange={(e) => setDpId(e.target.value)} className={inputClass}>
+          <select value={dpId} onChange={(e) => handleDpChange(e.target.value)} className={inputClass}>
             <option value="">DP nahi chuni (baad mein jod sakte ho)</option>
-            {franchiseDps.map((dp) => (
+            {sortedDps.map((dp) => (
               <option key={dp.id} value={dp.id}>
-                {dp.dp_number} ({dp.franchise})
+                {dp.dp_number}{dp.franchise ? ` (${dp.franchise})` : ""}
               </option>
             ))}
           </select>
-          {franchiseDps.length === 0 && (
-            <p className="text-xs text-slate-500">Is franchise ki koi DP map par nahi hai.</p>
+          {dps.length === 0 && (
+            <p className="text-xs text-slate-500">Map par abhi koi DP nahi hai. Pehle DP banao, phir customer usse judega.</p>
+          )}
+          {dps.length > 0 && franchiseDps.length === 0 && (
+            <p className="text-xs text-slate-500">
+              {franchise} ki DP map par nahi hai — neeche dusri franchise ki DP dikh rahi hain, chunne par franchise khud badal jayegi.
+            </p>
           )}
         </div>
 

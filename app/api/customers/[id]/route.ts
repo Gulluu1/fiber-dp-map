@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   CUSTOMERS_TABLE_MISSING_MESSAGE,
+  CUSTOMER_ROUTE_SQL_MESSAGE,
   getSupabaseAdmin,
+  isCustomerRouteColumnMissing,
   isCustomersTableMissing,
   parseCustomerInput,
+  parseCustomerRoute,
 } from "@/lib/customer-server";
 
 // Edit: Owner + Engineer dono. Delete: sirf Owner (API par bhi pakka).
@@ -22,6 +25,52 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
+
+    // Customer cable line (DP se ghar tak draw ki hui) — banana, badalna,
+    // badhana, hatana sab sirf Owner. API par bhi pakka.
+    if (body && typeof body === "object" && "route_geometry" in body) {
+      if (role !== "owner") {
+        return NextResponse.json(
+          { error: "Forbidden: Customer cable line sirf Owner bana/badla sakta hai" },
+          { status: 403 }
+        );
+      }
+      const route = parseCustomerRoute(body.route_geometry);
+      if ("error" in route) {
+        return NextResponse.json({ error: route.error }, { status: 400 });
+      }
+      const supabaseRoute = getSupabaseAdmin();
+      const { data: routeData, error: routeError } = await supabaseRoute
+        .from("customers")
+        .update({
+          route_geometry: route.geometry,
+          route_length_meters: route.lengthMeters,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .select("*")
+        .maybeSingle();
+      if (routeError) {
+        if (isCustomerRouteColumnMissing(routeError)) {
+          return NextResponse.json(
+            { error: CUSTOMER_ROUTE_SQL_MESSAGE, code: "CUSTOMER_ROUTE_SQL_MISSING" },
+            { status: 503 }
+          );
+        }
+        if (isCustomersTableMissing(routeError)) {
+          return NextResponse.json(
+            { error: CUSTOMERS_TABLE_MISSING_MESSAGE, code: "CUSTOMERS_TABLE_MISSING" },
+            { status: 503 }
+          );
+        }
+        return NextResponse.json({ error: routeError.message }, { status: 500 });
+      }
+      if (!routeData) {
+        return NextResponse.json({ error: "Customer nahi mila." }, { status: 404 });
+      }
+      return NextResponse.json({ customer: routeData });
+    }
+
     const parsed = parseCustomerInput(body);
     if ("error" in parsed) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
@@ -42,7 +91,7 @@ export async function PUT(
       if (!dp) {
         return NextResponse.json({ error: "Chuni hui DP map par nahi hai." }, { status: 400 });
       }
-      if (dp.franchise !== input.franchise) {
+      if (String(dp.franchise || "").trim().toUpperCase() !== input.franchise) {
         return NextResponse.json(
           { error: `${input.franchise} customer ${dp.franchise} DP (${dp.dp_number}) se nahi jud sakta.` },
           { status: 400 }

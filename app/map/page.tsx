@@ -11,7 +11,7 @@ import { TowerForm } from "@/app/components/TowerForm";
 import { CableRouteForm } from "@/app/components/CableRouteForm";
 import { CustomerForm, type CustomerFormData } from "@/app/components/CustomerForm";
 import { CustomerDetailPanel } from "@/app/components/CustomerDetailPanel";
-import type { Customer } from "@/lib/customer";
+import { customerRouteLatLngs, formatCustomerExpiry, routeLengthMeters, type Customer } from "@/lib/customer";
 
 const Map = dynamic(() => import("@/app/components/Map").then((mod) => mod.Map), {
   ssr: false,
@@ -118,6 +118,13 @@ export default function MapPage() {
   const [pendingCustomerLocation, setPendingCustomerLocation] = useState<[number, number] | null>(null);
   const [showCustomerForm, setShowCustomerForm] = useState(false);
   const [showCustomerLines, setShowCustomerLines] = useState(true);
+  // Customer cable line draw/edit/extend draft (DP se ghar tak ke points [lat, lng]).
+  const [customerRouteDraft, setCustomerRouteDraft] = useState<{
+    customerId: string;
+    mode: "draw" | "edit" | "extend";
+    coordinates: [number, number][];
+    history: [number, number][][];
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingDp, setEditingDp] = useState<DP | null>(null);
@@ -128,7 +135,7 @@ export default function MapPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{
-    kind: "route" | "dp" | "tower" | "customer";
+    kind: "route" | "dp" | "tower" | "customer" | "customer-route";
     id: string;
     title: string;
     details: string[];
@@ -161,15 +168,15 @@ export default function MapPage() {
   // Measure tool state
   const [measuring, setMeasuring] = useState(false);
   const [measurePoints, setMeasurePoints] = useState<[number, number][]>([]);
-  const [measurePointLabels, setMeasurePointLabels] = useState<Array<{ name: string; type: "tower" | "dp" | "road" }>>([]);
+  const [measurePointLabels, setMeasurePointLabels] = useState<Array<{ name: string; type: "tower" | "dp" | "road" | "customer" }>>([]);
   const [measureSegments, setMeasureSegments] = useState<number[]>([]);
   const [totalMeasureLength, setTotalMeasureLength] = useState(0);
   const [showMeasureSaveForm, setShowMeasureSaveForm] = useState(false);
   const [measureFormData, setMeasureFormData] = useState<{ sourceType: "tower" | "dp"; sourceId: string; targetType: "tower" | "dp"; targetId: string; cableId: string; coreNumber: number } | null>(null);
   // Hover jaankari map point ke upar nahi, fixed right side card mein dikhti hai.
-  const [hoverInfo, setHoverInfo] = useState<{ kind: "dp" | "tower" | "route"; id: string } | null>(null);
+  const [hoverInfo, setHoverInfo] = useState<{ kind: "dp" | "tower" | "route" | "customer"; id: string } | null>(null);
   // DP/Tower par right-click menu: Measure from here + View Info.
-  const [markerMenu, setMarkerMenu] = useState<{ kind: "dp" | "tower"; id: string; x: number; y: number } | null>(null);
+  const [markerMenu, setMarkerMenu] = useState<{ kind: "dp" | "tower" | "customer"; id: string; x: number; y: number } | null>(null);
   const [mapSearch, setMapSearch] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
 
@@ -267,6 +274,19 @@ export default function MapPage() {
   }, [isLoading, dps.length]);
 
   const handleMapClick = (lat: number, lng: number) => {
+    // Customer cable line draw/extend: map click se road/pole wala point
+    // ghar wale sire se pehle judta hai. Edit mein point kheenchna/line click hai.
+    if (customerRouteDraft && isOwner) {
+      if (customerRouteDraft.mode !== "edit") {
+        setCustomerRouteDraft((prev) => {
+          if (!prev) return prev;
+          const coords = [...prev.coordinates];
+          coords.splice(coords.length - 1, 0, [lat, lng]);
+          return { ...prev, coordinates: coords, history: [...prev.history, prev.coordinates] };
+        });
+      }
+      return;
+    }
     if (addingCustomer) {
       setAddingCustomer(false);
       setEditingCustomer(null);
@@ -437,7 +457,12 @@ export default function MapPage() {
   };
 
   const selectCustomer = (customer: Customer) => {
-    if (measuring || drawingCableRoute || addingMarker || settingTower || addingCustomer) return;
+    // Measure chal raha ho to customer point measure mein jud jaye.
+    if (measuring && isOwner) {
+      startMeasureFromPoint("customer", customer);
+      return;
+    }
+    if (drawingCableRoute || addingMarker || settingTower || addingCustomer || customerRouteDraft) return;
     setHoverInfo(null);
     setSelectedCustomer(customer);
     setSelectedDp(null);
@@ -492,6 +517,155 @@ export default function MapPage() {
       window.setTimeout(() => setSuccessMessage(""), 4000);
     } catch {
       setError("Network error: Customer delete nahi hua. Internet check karke dobara try karo.");
+    } finally {
+      setIsDeleting(null);
+    }
+  };
+
+  // ---- Customer cable line (DP se ghar tak draw ki hui) ----
+  const startCustomerRouteDraft = (customer: Customer, mode: "draw" | "edit" | "extend") => {
+    if (!isOwner) return;
+    const dp = dps.find((item) => item.id === customer.dp_id);
+    if (!dp) {
+      setError("Pehle Edit karke customer ko DP se jodo, phir cable line banao.");
+      return;
+    }
+    const existing = customerRouteLatLngs(customer);
+    const coordinates: [number, number][] =
+      mode === "draw" || existing.length < 2
+        ? [
+            [dp.latitude, dp.longitude],
+            [customer.latitude, customer.longitude],
+          ]
+        : existing;
+    setError("");
+    setHoverInfo(null);
+    setSelectedDp(null);
+    setSelectedRoute(null);
+    setSelectedTower(null);
+    setCustomerRouteDraft({ customerId: customer.id, mode, coordinates, history: [] });
+    focusMapPoint(customer.latitude, customer.longitude, Math.max(mapZoom, 17));
+  };
+
+  const cancelCustomerRouteDraft = () => {
+    setCustomerRouteDraft(null);
+    setError("");
+  };
+
+  const undoCustomerRouteDraft = () => {
+    setCustomerRouteDraft((prev) => {
+      if (!prev || prev.history.length === 0) return prev;
+      return {
+        ...prev,
+        coordinates: prev.history[prev.history.length - 1],
+        history: prev.history.slice(0, -1),
+      };
+    });
+  };
+
+  const moveCustomerRoutePoint = (index: number, lat: number, lng: number) => {
+    setCustomerRouteDraft((prev) => {
+      if (!prev || index <= 0 || index >= prev.coordinates.length - 1) return prev;
+      const coordinates = prev.coordinates.map((coord, i) =>
+        i === index ? ([lat, lng] as [number, number]) : coord
+      );
+      return { ...prev, coordinates, history: [...prev.history, prev.coordinates] };
+    });
+  };
+
+  const removeCustomerRoutePoint = (index: number) => {
+    setCustomerRouteDraft((prev) => {
+      if (!prev || index <= 0 || index >= prev.coordinates.length - 1) return prev;
+      return {
+        ...prev,
+        coordinates: prev.coordinates.filter((_, i) => i !== index),
+        history: [...prev.history, prev.coordinates],
+      };
+    });
+  };
+
+  const insertCustomerRoutePoint = (index: number, lat: number, lng: number) => {
+    setCustomerRouteDraft((prev) => {
+      if (!prev) return prev;
+      const coordinates = [...prev.coordinates];
+      coordinates.splice(Math.max(1, Math.min(index, coordinates.length - 1)), 0, [lat, lng]);
+      return { ...prev, coordinates, history: [...prev.history, prev.coordinates] };
+    });
+  };
+
+  const saveCustomerRoute = async () => {
+    if (!customerRouteDraft || !isOwner) return;
+    const { customerId, coordinates } = customerRouteDraft;
+    if (coordinates.length < 2) {
+      setError("Cable line ke kam se kam 2 points chahiye.");
+      return;
+    }
+    setIsSubmitting(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/customers/${customerId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+        body: JSON.stringify({
+          route_geometry: {
+            type: "LineString",
+            coordinates: coordinates.map(([lat, lng]) => [lng, lat]),
+          },
+        }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(result.error || "Cable line save nahi hui.");
+        return;
+      }
+      setCustomers((prev) => prev.map((c) => (c.id === result.customer.id ? result.customer : c)));
+      setSelectedCustomer(result.customer);
+      setCustomerRouteDraft(null);
+      setSuccessMessage(`Customer cable line save ho gayi (${result.customer.route_length_meters ?? routeLengthMeters(coordinates)} m).`);
+      window.setTimeout(() => setSuccessMessage(""), 4000);
+    } catch {
+      setError("Network error: Cable line save nahi hui. Internet check karke dobara try karo.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const requestDeleteCustomerRoute = (customer: Customer) => {
+    if (!isOwner) return;
+    setError("");
+    setSuccessMessage("");
+    setDeleteConfirm({
+      kind: "customer-route",
+      id: customer.id,
+      title: "Customer cable line delete karein?",
+      details: [
+        customer.name,
+        ...(customer.route_length_meters != null ? [`Lambai: ${customer.route_length_meters} m`] : []),
+      ],
+      warning: "Draw ki hui line hat jayegi. DP se ghar tak seedhi dashed line dikhne lagegi, customer point rahega.",
+    });
+  };
+
+  const handleDeleteCustomerRoute = async (id: string) => {
+    if (!isOwner) return;
+    setIsDeleting(id);
+    try {
+      const res = await fetch(`/api/customers/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+        body: JSON.stringify({ route_geometry: null }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(result.error || "Cable line delete nahi hui.");
+        return;
+      }
+      setCustomers((prev) => prev.map((c) => (c.id === result.customer.id ? result.customer : c)));
+      setSelectedCustomer(result.customer);
+      setSuccessMessage("Customer cable line delete ho gayi.");
+      window.setTimeout(() => setSuccessMessage(""), 4000);
+    } catch {
+      setError("Network error: Cable line delete nahi hui. Internet check karke dobara try karo.");
     } finally {
       setIsDeleting(null);
     }
@@ -1014,11 +1188,14 @@ export default function MapPage() {
   };
 
   // Context menu handlers for measure mode
-  const startMeasureFromPoint = (type: "dp" | "tower", data: DP | Tower) => {
+  const startMeasureFromPoint = (type: "dp" | "tower" | "customer", data: DP | Tower | Customer) => {
     const lat = data.latitude;
     const lng = data.longitude;
     const point: [number, number] = [lng, lat];
-    const label = { name: type === "dp" ? (data as DP).dp_number : (data as Tower).name, type: type as "tower" | "dp" };
+    const label = {
+      name: type === "dp" ? (data as DP).dp_number : type === "customer" ? (data as Customer).name : (data as Tower).name,
+      type: type as "tower" | "dp" | "customer",
+    };
 
     setMeasurePoints(prev => {
       // Prevent duplicate points (same coordinates as last point)
@@ -1046,6 +1223,7 @@ export default function MapPage() {
     setSelectedDp(null);
     setSelectedTower(null);
     setSelectedRoute(null);
+    setSelectedCustomer(null);
   };
 
   const undoMeasure = () => {
@@ -1073,9 +1251,9 @@ export default function MapPage() {
   };
 
   // Find nearest tower or DP to a coordinate (within ~50m threshold)
-  const findNearestFeature = (lat: number, lng: number): { name: string; type: "tower" | "dp"; id: string } | null => {
-    const thresholdMeters = 50; // 50 meter threshold to snap to tower/DP
-    let nearest: { name: string; type: "tower" | "dp"; id: string; distance: number } | null = null;
+  const findNearestFeature = (lat: number, lng: number): { name: string; type: "tower" | "dp" | "customer"; id: string } | null => {
+    const thresholdMeters = 50; // 50 meter threshold to snap to tower/DP/customer
+    let nearest: { name: string; type: "tower" | "dp" | "customer"; id: string; distance: number } | null = null;
 
     // Check towers
     for (const tower of towers) {
@@ -1093,6 +1271,14 @@ export default function MapPage() {
       }
     }
 
+    // Check customers (ghar wala point)
+    for (const customer of customers) {
+      const dist = haversineDistance(lat, lng, customer.latitude, customer.longitude);
+      if (dist <= thresholdMeters && (!nearest || dist < nearest.distance)) {
+        nearest = { name: customer.name, type: "customer", id: customer.id, distance: dist };
+      }
+    }
+
     return nearest ? { name: nearest.name, type: nearest.type, id: nearest.id } : null;
   };
 
@@ -1104,7 +1290,7 @@ export default function MapPage() {
     // Detect if clicked near a tower or DP
     const nearest = findNearestFeature(lat, lng);
     const label = nearest
-      ? { name: nearest.name, type: nearest.type as "tower" | "dp" }
+      ? { name: nearest.name, type: nearest.type as "tower" | "dp" | "customer" }
       : { name: "Road Point", type: "road" as const };
 
     setMeasurePoints(prev => {
@@ -1578,6 +1764,8 @@ export default function MapPage() {
       void handleDeleteDp(id);
     } else if (kind === "customer") {
       void handleDeleteCustomer(id);
+    } else if (kind === "customer-route") {
+      void handleDeleteCustomerRoute(id);
     } else {
       void handleDeleteTower(id);
     }
@@ -1726,6 +1914,9 @@ export default function MapPage() {
     if (kind === "dp") {
       const dp = dps.find((item) => item.id === id);
       if (dp) startMeasureFromPoint("dp", dp);
+    } else if (kind === "customer") {
+      const customer = customers.find((item) => item.id === id);
+      if (customer) startMeasureFromPoint("customer", customer);
     } else {
       const tower = towers.find((item) => item.id === id);
       if (tower) startMeasureFromPoint("tower", tower);
@@ -1743,7 +1934,17 @@ export default function MapPage() {
         setSelectedDp(dp);
         setSelectedRoute(null);
         setSelectedTower(null);
+        setSelectedCustomer(null);
         focusMapPoint(dp.latitude, dp.longitude, 17);
+      }
+    } else if (kind === "customer") {
+      const customer = customers.find((item) => item.id === id);
+      if (customer) {
+        setSelectedCustomer(customer);
+        setSelectedDp(null);
+        setSelectedRoute(null);
+        setSelectedTower(null);
+        focusMapPoint(customer.latitude, customer.longitude, 17);
       }
     } else {
       const tower = towers.find((item) => item.id === id);
@@ -1811,9 +2012,12 @@ export default function MapPage() {
     return {
       id: customer.id,
       name: customer.name,
+      franchise: customer.franchise,
       position: [customer.latitude, customer.longitude] as [number, number],
       expiryDate: customer.expiry_date,
       dpPosition: dp ? ([dp.latitude, dp.longitude] as [number, number]) : null,
+      routeCoordinates: customerRouteLatLngs(customer),
+      routeLengthMeters: customer.route_length_meters ?? null,
     };
   });
 
@@ -1824,8 +2028,9 @@ export default function MapPage() {
   const hoverDp = hoverInfo?.kind === "dp" ? dps.find((dp) => dp.id === hoverInfo.id) : undefined;
   const hoverTower = hoverInfo?.kind === "tower" ? towers.find((t) => t.id === hoverInfo.id) : undefined;
   const hoverRoute = hoverInfo?.kind === "route" ? cableRoutes.find((r) => r.id === hoverInfo.id) : undefined;
-  const showHoverCard = !!hoverInfo && !panelOpen && !measuring && !drawingCableRoute &&
-    !addingMarker && !settingTower && !addingCustomer && !!(hoverDp || hoverTower || hoverRoute);
+  const hoverCustomer = hoverInfo?.kind === "customer" ? customers.find((c) => c.id === hoverInfo.id) : undefined;
+  const showHoverCard = !!hoverInfo && !panelOpen && !measuring && !drawingCableRoute && !customerRouteDraft &&
+    !addingMarker && !settingTower && !addingCustomer && !!(hoverDp || hoverTower || hoverRoute || hoverCustomer);
 
   return (
     <div className="flex h-[calc(100dvh-4rem)] bg-slate-950">
@@ -2053,6 +2258,20 @@ export default function MapPage() {
               <p className="mt-3 text-xs font-semibold text-slate-400">Click karo — poori jaankari side panel mein khulegi.</p>
             </>
           )}
+          {hoverCustomer && (
+            <>
+              <p className="text-base font-bold text-white">{hoverCustomer.name}</p>
+              <div className="mt-2 space-y-1 text-sm text-slate-300">
+                {hoverCustomer.user_id && <p>User ID: {hoverCustomer.user_id}</p>}
+                <p>Franchise: <span className={hoverCustomer.franchise === "GTPL" ? "font-semibold text-emerald-400" : "font-semibold text-amber-400"}>{hoverCustomer.franchise}</span></p>
+                <p>DP: {dps.find((dp) => dp.id === hoverCustomer.dp_id)?.dp_number || "DP nahi judi"}</p>
+                {hoverCustomer.power_dbm != null && <p>Power: {hoverCustomer.power_dbm} dBm</p>}
+                <p>Expiry: {formatCustomerExpiry(hoverCustomer.expiry_date)}</p>
+                {hoverCustomer.route_length_meters != null && <p>Cable line: {hoverCustomer.route_length_meters} m</p>}
+              </div>
+              <p className="mt-3 text-xs font-semibold text-slate-400">Click karo — poori jaankari side panel mein khulegi. Right-click se Measure milega.</p>
+            </>
+          )}
           {hoverRoute && (
             <>
               <p className="text-base font-bold text-white">Cable Line · {hoverRoute.length_meters} m</p>
@@ -2066,6 +2285,73 @@ export default function MapPage() {
               )}
             </>
           )}
+        </div>
+      )}
+
+      {/* Customer cable line draft card — desktop right side, mobile neeche */}
+      {customerRouteDraft && isOwner && (
+        <div className="fixed z-[900] bg-slate-900 border-slate-800 shadow-2xl shadow-black/50 flex flex-col animate-slide-in-right inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] max-h-[52dvh] overflow-y-auto rounded-t-3xl border-t sm:inset-x-auto sm:right-0 sm:top-16 sm:bottom-0 sm:max-h-none sm:w-[340px] sm:rounded-none sm:border-l sm:border-t-0">
+          <div className="flex items-center justify-between p-3 sm:p-4 border-b border-slate-800 flex-shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="px-2 py-1 rounded text-xs font-semibold bg-sky-500/20 text-sky-400 border border-sky-500/30">
+                Cable Line
+              </span>
+              <h3 className="text-lg font-semibold text-white truncate">
+                {customers.find((c) => c.id === customerRouteDraft.customerId)?.name || "Customer"}
+              </h3>
+            </div>
+            <button onClick={cancelCustomerRouteDraft} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors" aria-label="Close cable line">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+          <div className="p-3 sm:p-4 space-y-3">
+            <p className="text-sm leading-relaxed text-slate-300">
+              {customerRouteDraft.mode === "draw" &&
+                "DP se ghar tak cable jis road/pole se gaya hai, wahan-wahan map par click karke points daalo. Pehla point DP hai, aakhri point ghar hai."}
+              {customerRouteDraft.mode === "extend" &&
+                "Map par click karke naye points jodo, ghar wale sire se pehle judenge. Line par click se bhi point jud jayega."}
+              {customerRouteDraft.mode === "edit" &&
+                "Beech wale points kheenchkar sahi jagah karo. Line par click se naya point, point par right-click se point hat jayega."}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
+                <p className="text-xs text-slate-500 uppercase tracking-wide">Lambai</p>
+                <p className="mt-0.5 text-base font-bold text-white">{routeLengthMeters(customerRouteDraft.coordinates)} m</p>
+              </div>
+              <div className="rounded-lg bg-slate-800/50 p-3 border border-slate-700">
+                <p className="text-xs text-slate-500 uppercase tracking-wide">Points</p>
+                <p className="mt-0.5 text-base font-bold text-white">{customerRouteDraft.coordinates.length}</p>
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={undoCustomerRouteDraft}
+                disabled={customerRouteDraft.history.length === 0}
+                className="min-h-12 flex-1 rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white disabled:opacity-50"
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={cancelCustomerRouteDraft}
+                className="min-h-12 flex-1 rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
+              >
+                Cancel
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={saveCustomerRoute}
+              disabled={isSubmitting || customerRouteDraft.coordinates.length < 2}
+              className="min-h-12 w-full rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-500 disabled:opacity-50"
+            >
+              {isSubmitting ? "Save ho raha hai..." : "Cable line save karo"}
+            </button>
+          </div>
         </div>
       )}
 
@@ -2150,6 +2436,7 @@ export default function MapPage() {
                       )}
                       {label.type === 'dp' && '📍 '}
                       {label.type === 'road' && '🛣️ '}
+                      {label.type === 'customer' && '🏠 '}
                       {label.name} ({label.type.toUpperCase()})
                     </span>
                     {index === measurePoints.length - 1 && (
@@ -2261,6 +2548,10 @@ export default function MapPage() {
             }}
             showCustomerLines={showCustomerLines}
             addingCustomer={addingCustomer}
+            customerRouteDraft={customerRouteDraft}
+            onCustomerRoutePointMove={moveCustomerRoutePoint}
+            onCustomerRoutePointRemove={removeCustomerRoutePoint}
+            onCustomerRouteInsertPoint={insertCustomerRoutePoint}
           />
 
           {/* Adding marker indicator */}
@@ -2470,7 +2761,7 @@ export default function MapPage() {
               )}
 
               {/* Customer Detail Panel */}
-              {selectedCustomer && !showCustomerForm && !showForm && !selectedDp && !selectedRoute && !selectedTower && (
+              {selectedCustomer && !showCustomerForm && !showForm && !selectedDp && !selectedRoute && !selectedTower && !customerRouteDraft && (
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                   <CustomerDetailPanel
                     customer={selectedCustomer}
@@ -2480,6 +2771,11 @@ export default function MapPage() {
                     onDelete={() => requestDeleteCustomer(selectedCustomer.id)}
                     isDeleting={isDeleting === selectedCustomer.id}
                     isOwner={isOwner}
+                    onMeasure={() => startMeasureFromPoint("customer", selectedCustomer)}
+                    onDrawRoute={() => startCustomerRouteDraft(selectedCustomer, "draw")}
+                    onEditRoute={() => startCustomerRouteDraft(selectedCustomer, "edit")}
+                    onExtendRoute={() => startCustomerRouteDraft(selectedCustomer, "extend")}
+                    onDeleteRoute={() => requestDeleteCustomerRoute(selectedCustomer)}
                   />
                 </div>
               )}
@@ -2529,7 +2825,9 @@ export default function MapPage() {
               <p className="border-b border-slate-800 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-400">
                 {markerMenu.kind === "dp"
                   ? dps.find((item) => item.id === markerMenu.id)?.dp_number || "DP"
-                  : towers.find((item) => item.id === markerMenu.id)?.name || "Tower"}
+                  : markerMenu.kind === "customer"
+                    ? customers.find((item) => item.id === markerMenu.id)?.name || "Customer"
+                    : towers.find((item) => item.id === markerMenu.id)?.name || "Tower"}
               </p>
               {isOwner && (
                 <button
@@ -3077,7 +3375,7 @@ function DetailItem({ label, value }: { label: string; value: string }) {
 // Measure Save Form Component
 interface MeasureSaveFormProps {
   measurePoints: [number, number][];
-  measurePointLabels: { name: string; type: "tower" | "dp" | "road" }[];
+  measurePointLabels: { name: string; type: "tower" | "dp" | "road" | "customer" }[];
   totalLength: number;
   cables: Cable[];
   towers: Tower[];

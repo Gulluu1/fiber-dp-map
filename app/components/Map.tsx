@@ -49,9 +49,9 @@ interface MapProps {
   }>;
   onCableRouteClick: (route: any) => void;
   // Hover jaankari point ke upar box mein nahi, page ke fixed side card mein jati hai.
-  onHoverInfo?: (info: { kind: "dp" | "tower" | "route"; id: string } | null) => void;
+  onHoverInfo?: (info: { kind: "dp" | "tower" | "route" | "customer"; id: string } | null) => void;
   // DP/Tower par right-click: page par Measure from here + View Info menu khulta hai.
-  onMarkerContextMenu?: (info: { kind: "dp" | "tower"; id: string; x: number; y: number }) => void;
+  onMarkerContextMenu?: (info: { kind: "dp" | "tower" | "customer"; id: string; x: number; y: number }) => void;
   onTowerClick: (tower: any, e: L.LeafletMouseEvent) => void;
   settingTower: boolean;
   role: "owner" | "engineer" | null;
@@ -70,7 +70,7 @@ interface MapProps {
   // Measure tool props
   measuring?: boolean;
   measurePoints?: [number, number][];
-  measurePointLabels?: Array<{ name: string; type: "tower" | "dp" | "road" }>;
+  measurePointLabels?: Array<{ name: string; type: "tower" | "dp" | "road" | "customer" }>;
   measureSegments?: number[];
   totalMeasureLength?: number;
   onFinishMeasure?: () => void;
@@ -79,14 +79,23 @@ interface MapProps {
   customers?: Array<{
     id: string;
     name: string;
+    franchise: "GTPL" | "RADINET";
     position: [number, number];
     expiryDate: string | null;
     dpPosition: [number, number] | null;
+    // DP se ghar tak draw ki hui cable line ke points [lat, lng].
+    routeCoordinates?: [number, number][];
+    routeLengthMeters?: number | null;
   }>;
   selectedCustomerId?: string | null;
   onCustomerClick?: (customerId: string) => void;
   showCustomerLines?: boolean;
   addingCustomer?: boolean;
+  // Customer cable line draw/edit/extend chal raha ho to uske points.
+  customerRouteDraft?: { customerId: string; mode: "draw" | "edit" | "extend"; coordinates: [number, number][] } | null;
+  onCustomerRoutePointMove?: (index: number, lat: number, lng: number) => void;
+  onCustomerRoutePointRemove?: (index: number) => void;
+  onCustomerRouteInsertPoint?: (index: number, lat: number, lng: number) => void;
 }
 
 const franchiseColors = {
@@ -423,6 +432,10 @@ export function Map({
   onCustomerClick,
   showCustomerLines = true,
   addingCustomer = false,
+  customerRouteDraft = null,
+  onCustomerRoutePointMove,
+  onCustomerRoutePointRemove,
+  onCustomerRouteInsertPoint,
 }: MapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -438,6 +451,11 @@ export function Map({
   const customerMarkersRef = useRef<Record<string, L.Marker>>({});
   const customerLabelMarkersRef = useRef<Record<string, L.Marker>>({});
   const customerLinesRef = useRef<Record<string, L.Polyline>>({});
+  const customerHitLinesRef = useRef<Record<string, L.Polyline>>({});
+  const customerDistanceLabelsRef = useRef<Record<string, L.Marker>>({});
+  const customerDraftLineRef = useRef<L.Polyline | null>(null);
+  const customerDraftHitLineRef = useRef<L.Polyline | null>(null);
+  const customerDraftPointMarkersRef = useRef<L.Marker[]>([]);
   const [currentZoom, setCurrentZoom] = useState(zoom);
   const drawingPolylineRef = useRef<L.Polyline | null>(null);
   const routePointMarkersRef = useRef<Record<string, L.Marker[]>>({});
@@ -470,6 +488,14 @@ export function Map({
   useEffect(() => { onCustomerClickRef.current = onCustomerClick; }, [onCustomerClick]);
   const addingCustomerRef = useRef(addingCustomer);
   useEffect(() => { addingCustomerRef.current = addingCustomer; }, [addingCustomer]);
+  const customerRouteDraftRef = useRef(customerRouteDraft);
+  useEffect(() => { customerRouteDraftRef.current = customerRouteDraft; }, [customerRouteDraft]);
+  const onCustomerRoutePointMoveRef = useRef(onCustomerRoutePointMove);
+  useEffect(() => { onCustomerRoutePointMoveRef.current = onCustomerRoutePointMove; }, [onCustomerRoutePointMove]);
+  const onCustomerRoutePointRemoveRef = useRef(onCustomerRoutePointRemove);
+  useEffect(() => { onCustomerRoutePointRemoveRef.current = onCustomerRoutePointRemove; }, [onCustomerRoutePointRemove]);
+  const onCustomerRouteInsertPointRef = useRef(onCustomerRouteInsertPoint);
+  useEffect(() => { onCustomerRouteInsertPointRef.current = onCustomerRouteInsertPoint; }, [onCustomerRouteInsertPoint]);
   useEffect(() => { onMarkerContextMenuRef.current = onMarkerContextMenu; }, [onMarkerContextMenu]);
   const [mapReady, setMapReady] = useState(false);
 
@@ -621,6 +647,11 @@ export function Map({
       Object.values(customerMarkersRef.current).forEach(m => map.removeLayer(m));
       Object.values(customerLabelMarkersRef.current).forEach(m => map.removeLayer(m));
       Object.values(customerLinesRef.current).forEach(p => map.removeLayer(p));
+      Object.values(customerHitLinesRef.current).forEach(p => map.removeLayer(p));
+      Object.values(customerDistanceLabelsRef.current).forEach(m => map.removeLayer(m));
+      if (customerDraftLineRef.current) map.removeLayer(customerDraftLineRef.current);
+      if (customerDraftHitLineRef.current) map.removeLayer(customerDraftHitLineRef.current);
+      customerDraftPointMarkersRef.current.forEach(m => map.removeLayer(m));
       pinMarkersRef.current = {};
       labelMarkersRef.current = {};
       towerMarkersRef.current = {};
@@ -631,6 +662,11 @@ export function Map({
       customerMarkersRef.current = {};
       customerLabelMarkersRef.current = {};
       customerLinesRef.current = {};
+      customerHitLinesRef.current = {};
+      customerDistanceLabelsRef.current = {};
+      customerDraftLineRef.current = null;
+      customerDraftHitLineRef.current = null;
+      customerDraftPointMarkersRef.current = [];
       routePointMarkersRef.current = {};
       measurePointMarkersRef.current = [];
       measureSegmentLabelsRef.current = [];
@@ -876,29 +912,26 @@ export function Map({
   }, [towers, onTowerClick]);
 
 
-  // Update customer markers + DP se drop cable wali patli line
+  // Update customer markers + DP se ghar tak cable line.
+  // Draw ki hui line ho to wahi (solid, centre metre label ke saath),
+  // na ho to seedhi dashed drop line.
   useEffect(() => {
     if (!mapRef.current) return;
 
     const currentIds = new Set(customers.map((c) => c.id));
-    for (const id of Object.keys(customerMarkersRef.current)) {
-      if (!currentIds.has(id)) {
-        mapRef.current?.removeLayer(customerMarkersRef.current[id]);
-        delete customerMarkersRef.current[id];
+    const prune = (record: Record<string, L.Layer>) => {
+      for (const id of Object.keys(record)) {
+        if (!currentIds.has(id)) {
+          mapRef.current?.removeLayer(record[id]);
+          delete record[id];
+        }
       }
-    }
-    for (const id of Object.keys(customerLabelMarkersRef.current)) {
-      if (!currentIds.has(id)) {
-        mapRef.current?.removeLayer(customerLabelMarkersRef.current[id]);
-        delete customerLabelMarkersRef.current[id];
-      }
-    }
-    for (const id of Object.keys(customerLinesRef.current)) {
-      if (!currentIds.has(id)) {
-        mapRef.current?.removeLayer(customerLinesRef.current[id]);
-        delete customerLinesRef.current[id];
-      }
-    }
+    };
+    prune(customerMarkersRef.current);
+    prune(customerLabelMarkersRef.current);
+    prune(customerLinesRef.current);
+    prune(customerHitLinesRef.current);
+    prune(customerDistanceLabelsRef.current);
 
     // Naam ka label paas wale zoom par hi dikhe, door se map saaf rahe.
     const showLabels = currentZoom >= 16;
@@ -906,20 +939,49 @@ export function Map({
     for (const customer of customers) {
       const isSelected = customer.id === selectedCustomerId;
       const status = customerExpiryStatus(customer.expiryDate);
+      const isDraftingThis = customerRouteDraft?.customerId === customer.id;
       const handleCustomerClick = (e: L.LeafletMouseEvent) => {
         if (
           editingRouteIdRef.current ||
-          measuringRef.current ||
           drawingCableRouteRef.current ||
           settingTowerRef.current ||
           addingMarkerRef.current ||
-          addingCustomerRef.current
+          addingCustomerRef.current ||
+          customerRouteDraftRef.current
         ) {
           return;
         }
+        // Measure chal raha ho to customer point measure mein jud jaye.
         L.DomEvent.stopPropagation(e.originalEvent);
         onHoverInfoRef.current?.(null);
         onCustomerClickRef.current?.(customer.id);
+      };
+      const handleCustomerContextMenu = (e: L.LeafletMouseEvent) => {
+        if (customerRouteDraftRef.current || editingRouteIdRef.current) return;
+        L.DomEvent.stopPropagation(e.originalEvent);
+        e.originalEvent.preventDefault();
+        onHoverInfoRef.current?.(null);
+        onMarkerContextMenuRef.current?.({
+          kind: "customer",
+          id: customer.id,
+          x: e.originalEvent.clientX,
+          y: e.originalEvent.clientY,
+        });
+      };
+      const handleCustomerMouseOver = () => {
+        if (customerRouteDraftRef.current || editingRouteIdRef.current || measuringRef.current) return;
+        onHoverInfoRef.current?.({ kind: "customer", id: customer.id });
+      };
+      const handleCustomerMouseOut = () => onHoverInfoRef.current?.(null);
+      const bindCustomerEvents = (layer: L.Marker | L.Polyline) => {
+        layer.off("click");
+        layer.off("contextmenu");
+        layer.off("mouseover");
+        layer.off("mouseout");
+        layer.on("click", handleCustomerClick);
+        layer.on("contextmenu", handleCustomerContextMenu);
+        layer.on("mouseover", handleCustomerMouseOver);
+        layer.on("mouseout", handleCustomerMouseOut);
       };
 
       let marker = customerMarkersRef.current[customer.id];
@@ -939,8 +1001,7 @@ export function Map({
         customerMarkersRef.current[customer.id] = marker;
       }
       marker.setZIndexOffset(isSelected ? 1120 : 1000);
-      marker.off("click");
-      marker.on("click", handleCustomerClick);
+      bindCustomerEvents(marker);
 
       // Naam label (zoom paas ho ya customer chuna ho)
       let labelMarker = customerLabelMarkersRef.current[customer.id];
@@ -963,37 +1024,204 @@ export function Map({
           customerLabelMarkersRef.current[customer.id] = labelMarker;
         }
         labelMarker.setZIndexOffset(1010);
-        labelMarker.off("click");
-        labelMarker.on("click", handleCustomerClick);
+        bindCustomerEvents(labelMarker);
       } else if (labelMarker) {
         mapRef.current?.removeLayer(labelMarker);
         delete customerLabelMarkersRef.current[customer.id];
       }
 
-      // DP se customer tak halki patli drop line (toggle se band ho sakti hai)
+      // Cable line: draw ki hui ho to solid + centre metre label,
+      // na ho to DP se seedhi dashed line. Draft chal raha ho to purani
+      // line chhupa do, draft wali preview dikhegi.
+      const drawnCoords = customer.routeCoordinates && customer.routeCoordinates.length >= 2
+        ? customer.routeCoordinates
+        : null;
       let line = customerLinesRef.current[customer.id];
-      if (showCustomerLines && customer.dpPosition) {
-        const latLngs = [customer.dpPosition, customer.position] as L.LatLngExpression[];
-        const lineColor = customerStatusColors[status].border;
+      let hitLine = customerHitLinesRef.current[customer.id];
+      let distanceLabel = customerDistanceLabelsRef.current[customer.id];
+
+      if (showCustomerLines && !isDraftingThis && (drawnCoords || customer.dpPosition)) {
+        const latLngs = (drawnCoords || [customer.dpPosition!, customer.position]) as L.LatLngExpression[];
+        const lineColor = drawnCoords
+          ? franchiseColors[customer.franchise]
+          : customerStatusColors[status].border;
         if (line) {
           line.setLatLngs(latLngs);
-          line.setStyle({ color: lineColor, weight: isSelected ? 2.5 : 1.5, opacity: isSelected ? 0.95 : 0.55 });
+          line.setStyle({
+            color: lineColor,
+            weight: drawnCoords ? (isSelected ? 5 : 3) : isSelected ? 2.5 : 1.5,
+            opacity: drawnCoords ? 1 : isSelected ? 0.95 : 0.55,
+            dashArray: drawnCoords ? undefined : "5, 5",
+          });
         } else {
           line = L.polyline(latLngs, {
             color: lineColor,
-            weight: isSelected ? 2.5 : 1.5,
-            opacity: isSelected ? 0.95 : 0.55,
-            dashArray: "5, 5",
-            interactive: false,
+            weight: drawnCoords ? (isSelected ? 5 : 3) : isSelected ? 2.5 : 1.5,
+            opacity: drawnCoords ? 1 : isSelected ? 0.95 : 0.55,
+            dashArray: drawnCoords ? undefined : "5, 5",
+            interactive: !!drawnCoords,
+            className: "cable-route-line",
           }).addTo(mapRef.current!);
           customerLinesRef.current[customer.id] = line;
         }
-      } else if (line) {
-        mapRef.current?.removeLayer(line);
-        delete customerLinesRef.current[customer.id];
+        line.options.interactive = !!drawnCoords;
+        if (drawnCoords) bindCustomerEvents(line);
+
+        // Chauda invisible tap target, taaki patli line mobile par aasani se dabey.
+        if (drawnCoords) {
+          if (hitLine) {
+            hitLine.setLatLngs(latLngs);
+          } else {
+            hitLine = L.polyline(latLngs, {
+              color: lineColor,
+              weight: 28,
+              opacity: 0.01,
+              className: "cable-route-hit",
+            }).addTo(mapRef.current!);
+            customerHitLinesRef.current[customer.id] = hitLine;
+          }
+          bindCustomerEvents(hitLine);
+          hitLine.bringToFront();
+          line.bringToFront();
+        } else if (hitLine) {
+          mapRef.current?.removeLayer(hitLine);
+          delete customerHitLinesRef.current[customer.id];
+        }
+
+        // Ek hi metre label, line ke bilkul centre mein, marker ke peeche kabhi nahi.
+        if (drawnCoords && customer.routeLengthMeters != null) {
+          const centrePoint = routeCentreLatLng(
+            drawnCoords.map(([lat, lng]) => [lng, lat] as [number, number])
+          );
+          if (centrePoint) {
+            const distanceText = `${customer.routeLengthMeters}m`;
+            if (distanceLabel) {
+              distanceLabel.setLatLng(centrePoint);
+              distanceLabel.setIcon(createDistanceLabel(distanceText, customer.franchise));
+              if (distanceLabel.options.pane !== "distance-labels") {
+                mapRef.current?.removeLayer(distanceLabel);
+                distanceLabel.options.pane = "distance-labels";
+                distanceLabel.addTo(mapRef.current!);
+              }
+            } else {
+              distanceLabel = L.marker(centrePoint, {
+                pane: "distance-labels",
+                zIndexOffset: 1000,
+                icon: createDistanceLabel(distanceText, customer.franchise),
+                interactive: true,
+                keyboard: false,
+              }).addTo(mapRef.current!);
+              customerDistanceLabelsRef.current[customer.id] = distanceLabel;
+            }
+            distanceLabel.setZIndexOffset(1000);
+            bindCustomerEvents(distanceLabel);
+          }
+        } else if (distanceLabel) {
+          mapRef.current?.removeLayer(distanceLabel);
+          delete customerDistanceLabelsRef.current[customer.id];
+        }
+      } else {
+        if (line) {
+          mapRef.current?.removeLayer(line);
+          delete customerLinesRef.current[customer.id];
+        }
+        if (hitLine) {
+          mapRef.current?.removeLayer(hitLine);
+          delete customerHitLinesRef.current[customer.id];
+        }
+        if (distanceLabel) {
+          mapRef.current?.removeLayer(distanceLabel);
+          delete customerDistanceLabelsRef.current[customer.id];
+        }
       }
     }
-  }, [customers, selectedCustomerId, showCustomerLines, currentZoom]);
+  }, [customers, selectedCustomerId, showCustomerLines, currentZoom, customerRouteDraft]);
+
+  // Customer cable line draft preview: draw/edit/extend ke points.
+  // Beech wale points kheench sakte ho, point par right-click se hata sakte ho,
+  // line par click se naya point jud jata hai. DP aur ghar wale sire pakke rehte hain.
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const clearDraft = () => {
+      if (customerDraftLineRef.current) {
+        mapRef.current?.removeLayer(customerDraftLineRef.current);
+        customerDraftLineRef.current = null;
+      }
+      if (customerDraftHitLineRef.current) {
+        mapRef.current?.removeLayer(customerDraftHitLineRef.current);
+        customerDraftHitLineRef.current = null;
+      }
+      customerDraftPointMarkersRef.current.forEach((m) => mapRef.current?.removeLayer(m));
+      customerDraftPointMarkersRef.current = [];
+    };
+    clearDraft();
+    if (!customerRouteDraft || customerRouteDraft.coordinates.length < 2) return;
+
+    const coords = customerRouteDraft.coordinates;
+    const customer = customers.find((c) => c.id === customerRouteDraft.customerId);
+    const color = customer ? franchiseColors[customer.franchise] : "#38bdf8";
+
+    const hitLine = L.polyline(coords as L.LatLngExpression[], {
+      color,
+      weight: 28,
+      opacity: 0.01,
+      className: "cable-route-hit",
+    }).addTo(mapRef.current);
+    hitLine.on("click", (e: L.LeafletMouseEvent) => {
+      if (customerRouteDraftRef.current?.mode === "draw") return;
+      L.DomEvent.stopPropagation(e.originalEvent);
+      // Sabse paas wale hisse mein naya point jodo.
+      let bestIndex = 1;
+      let bestDistance = Infinity;
+      for (let i = 1; i < coords.length; i += 1) {
+        const d = distanceToSegment(e.latlng, coords[i - 1], coords[i]);
+        if (d < bestDistance) {
+          bestDistance = d;
+          bestIndex = i;
+        }
+      }
+      onCustomerRouteInsertPointRef.current?.(bestIndex, e.latlng.lat, e.latlng.lng);
+    });
+    customerDraftHitLineRef.current = hitLine;
+
+    const line = L.polyline(coords as L.LatLngExpression[], {
+      color,
+      weight: 4,
+      opacity: 1,
+      dashArray: customerRouteDraft.mode === "draw" ? "8, 6" : undefined,
+      className: "cable-route-line",
+      interactive: false,
+    }).addTo(mapRef.current);
+    customerDraftLineRef.current = line;
+
+    coords.forEach((coord, index) => {
+      const isEndpoint = index === 0 || index === coords.length - 1;
+      const pointMarker = L.marker(coord as L.LatLngExpression, {
+        draggable: !isEndpoint,
+        zIndexOffset: 1200,
+        icon: L.divIcon({
+          className: "customer-route-point",
+          html: `<div style="width:${isEndpoint ? 14 : 18}px;height:${isEndpoint ? 14 : 18}px;border-radius:9999px;background:${isEndpoint ? color : "#ffffff"};border:3px solid ${color};box-shadow:0 1px 4px rgba(0,0,0,0.5);cursor:${isEndpoint ? "default" : "grab"};"></div>`,
+          iconSize: [isEndpoint ? 14 : 18, isEndpoint ? 14 : 18],
+          iconAnchor: [isEndpoint ? 7 : 9, isEndpoint ? 7 : 9],
+        }),
+      }).addTo(mapRef.current!);
+      if (!isEndpoint) {
+        pointMarker.on("dragend", () => {
+          const latLng = pointMarker.getLatLng();
+          onCustomerRoutePointMoveRef.current?.(index, latLng.lat, latLng.lng);
+        });
+        pointMarker.on("contextmenu", (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e.originalEvent);
+          e.originalEvent.preventDefault();
+          onCustomerRoutePointRemoveRef.current?.(index);
+        });
+      }
+      customerDraftPointMarkersRef.current.push(pointMarker);
+    });
+
+    return clearDraft;
+  }, [customerRouteDraft, customers]);
 
   // Update cable routes
   useEffect(() => {

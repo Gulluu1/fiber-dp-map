@@ -15,8 +15,56 @@ export interface Customer {
   note: string | null;
   latitude: number;
   longitude: number;
+  // DP se ghar tak draw ki hui cable line (road/pole ke points).
+  // Coordinates GeoJSON order mein hain: [longitude, latitude].
+  route_geometry?: { type: "LineString"; coordinates: [number, number][] } | null;
+  route_length_meters?: number | null;
   created_at: string;
   updated_at: string;
+}
+
+// Franchise value kabhi chhoti/badi ya khaali jagah ke saath aaye to bhi pehchano.
+// DP list khaali dikhne wala bug isi se theek hota hai.
+export function normalizeFranchise(value: unknown): "GTPL" | "RADINET" | null {
+  if (typeof value !== "string") return null;
+  const cleaned = value.trim().toUpperCase();
+  if (cleaned === "GTPL") return "GTPL";
+  if (cleaned === "RADINET") return "RADINET";
+  return null;
+}
+
+// Draw ki hui customer cable line ke points [latitude, longitude] mein.
+export function customerRouteLatLngs(customer: Pick<Customer, "route_geometry">): [number, number][] {
+  const coords = customer.route_geometry?.coordinates;
+  if (!Array.isArray(coords) || coords.length < 2) return [];
+  const points: [number, number][] = [];
+  for (const coord of coords) {
+    if (!Array.isArray(coord) || coord.length < 2) return [];
+    const [lng, lat] = coord;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+    points.push([lat, lng]);
+  }
+  return points;
+}
+
+export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const earthRadius = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// [latitude, longitude] points ki kul lambai metre mein.
+export function routeLengthMeters(points: [number, number][]): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    total += haversineMeters(points[i - 1][0], points[i - 1][1], points[i][0], points[i][1]);
+  }
+  return Math.round(total);
 }
 
 export type CustomerExpiryStatus = "expired-or-soon" | "soon" | "ok" | "none";

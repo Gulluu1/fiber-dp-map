@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
       if (!dp) {
         return NextResponse.json({ error: "Chuni hui DP map par nahi hai." }, { status: 400 });
       }
-      if (dp.franchise !== input.franchise) {
+      if (String(dp.franchise || "").trim().toUpperCase() !== input.franchise) {
         return NextResponse.json(
           { error: `${input.franchise} customer ${dp.franchise} DP (${dp.dp_number}) se nahi jud sakta.` },
           { status: 400 }

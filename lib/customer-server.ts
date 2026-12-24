@@ -13,6 +13,57 @@ export function getSupabaseAdmin() {
 export const CUSTOMERS_TABLE_MISSING_MESSAGE =
   "Customer table abhi bani nahi hai. Pehle Supabase SQL Editor mein customer wala SQL chalao, phir customer add hoga.";
 
+export const CUSTOMER_ROUTE_SQL_MESSAGE =
+  "Customer cable line wala SQL abhi chala nahi hai. Pehle Supabase SQL Editor mein customer cable wala SQL chalao, phir line save hogi.";
+
+// route_geometry column na bana ho to pehchano, taaki app toote nahi.
+export function isCustomerRouteColumnMissing(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  if (error.code === "42703" || error.code === "PGRST204") return true;
+  const message = (error.message || "").toLowerCase();
+  return message.includes("route_geometry") || message.includes("route_length_meters");
+}
+
+// DP se ghar tak draw ki hui cable line ke points jaancho.
+// Coordinates GeoJSON order [longitude, latitude] mein aate hain.
+export function parseCustomerRoute(
+  value: unknown
+): { geometry: { type: "LineString"; coordinates: [number, number][] } | null; lengthMeters: number | null } | { error: string } {
+  if (value === null) return { geometry: null, lengthMeters: null };
+  const coords = (value as { coordinates?: unknown })?.coordinates;
+  if (!Array.isArray(coords) || coords.length < 2 || coords.length > 500) {
+    return { error: "Cable line ke kam se kam 2 points chahiye (DP se ghar tak)." };
+  }
+  const clean: [number, number][] = [];
+  for (const coord of coords) {
+    if (!Array.isArray(coord) || coord.length < 2) {
+      return { error: "Cable line ka ek point galat hai, line dobara banao." };
+    }
+    const lng = Number(coord[0]);
+    const lat = Number(coord[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return { error: "Cable line ka ek point galat hai, line dobara banao." };
+    }
+    clean.push([lng, lat]);
+  }
+  let total = 0;
+  for (let i = 1; i < clean.length; i += 1) {
+    const [lng1, lat1] = clean[i - 1];
+    const [lng2, lat2] = clean[i];
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    total += 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  return {
+    geometry: { type: "LineString", coordinates: clean },
+    lengthMeters: Math.round(total),
+  };
+}
+
 // Table na bani ho to Supabase ka error pehchano, taaki app toote nahi.
 export function isCustomersTableMissing(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
