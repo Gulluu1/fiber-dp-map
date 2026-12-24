@@ -12,6 +12,7 @@ interface Stats {
   gtplDps: number;
   radinetDps: number;
   totalOutputs: number;
+  totalCustomers: number;
 }
 
 export default function DashboardPage() {
@@ -31,19 +32,22 @@ export default function DashboardPage() {
     gtplDps: 0,
     radinetDps: 0,
     totalOutputs: 0,
+    totalCustomers: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
   const fetchStats = async () => {
     try {
-      const [cablesRes, dpsRes] = await Promise.all([
+      const [cablesRes, dpsRes, customersRes] = await Promise.all([
         fetch("/api/cables"),
         fetch("/api/dps"),
+        fetch("/api/customers"),
       ]);
 
       const cablesData = await cablesRes.json();
       const dpsData = await dpsRes.json();
+      const customersData = await customersRes.json().catch(() => ({}));
 
       const cables = cablesData.cables || [];
       const dps = dpsData.dps || [];
@@ -64,6 +68,7 @@ export default function DashboardPage() {
         gtplDps,
         radinetDps,
         totalOutputs,
+        totalCustomers: customersData.customers?.length || 0,
       });
     } catch (err) {
       setError("Failed to load dashboard stats");
@@ -92,6 +97,7 @@ export default function DashboardPage() {
     { label: "GTPL DPs", value: stats.gtplDps, icon: "🟢", color: "emerald" },
     { label: "RADINET DPs", value: stats.radinetDps, icon: "🟡", color: "amber" },
     { label: "Total Outputs", value: stats.totalOutputs, icon: "🔌", color: "cyan" },
+    { label: "Total Customers", value: stats.totalCustomers, icon: "🏠", color: "sky" },
   ];
 
   const colorClasses = {
@@ -100,6 +106,7 @@ export default function DashboardPage() {
     emerald: "bg-emerald-500/20 border-emerald-500/30 text-emerald-400",
     amber: "bg-amber-500/20 border-amber-500/30 text-amber-400",
     cyan: "bg-cyan-500/20 border-cyan-500/30 text-cyan-400",
+    sky: "bg-sky-500/20 border-sky-500/30 text-sky-400",
   };
 
   return (
@@ -116,11 +123,11 @@ export default function DashboardPage() {
       )}
 
       {/* Stats Grid */}
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-5 mb-12">
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 mb-12">
         {statCards.map((stat) => (
           <Link
             key={stat.label}
-            href={stat.label === "Total Cables" ? "/cables" : "/dps"}
+            href={stat.label === "Total Cables" ? "/cables" : stat.label === "Total Customers" ? "/map" : "/dps"}
             className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6 shadow-lg shadow-black/20 transition-all hover:border-slate-700 hover:bg-slate-900 hover:shadow-xl"
           >
             <div className="flex items-center justify-between mb-4">

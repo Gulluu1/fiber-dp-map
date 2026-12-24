@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { routeCentreLatLng, routeLabelRepresentativeIds } from "@/lib/route-label";
+import { customerExpiryStatus, customerStatusColors } from "@/lib/customer";
 
 interface MapProps {
   center: [number, number];
@@ -74,6 +75,18 @@ interface MapProps {
   totalMeasureLength?: number;
   onFinishMeasure?: () => void;
   onCancelMeasure?: () => void;
+  // Customer Point props
+  customers?: Array<{
+    id: string;
+    name: string;
+    position: [number, number];
+    expiryDate: string | null;
+    dpPosition: [number, number] | null;
+  }>;
+  selectedCustomerId?: string | null;
+  onCustomerClick?: (customerId: string) => void;
+  showCustomerLines?: boolean;
+  addingCustomer?: boolean;
 }
 
 const franchiseColors = {
@@ -290,6 +303,88 @@ function createTowerLabelIcon(towerNumber: number, franchise: "GTPL" | "RADINET"
   });
 }
 
+
+function escapeHtml(text: string) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// Customer marker: DP/Tower se chhota gol ghar wala nishaan.
+// Rang expiry se: laal = nikal gayi/3 din, peela = 7 din, hara = theek, aasmaani = expiry nahi.
+function createCustomerIcon(expiryDate: string | null, isSelected: boolean) {
+  const status = customerExpiryStatus(expiryDate);
+  const colors = customerStatusColors[status];
+  const size = isSelected ? 36 : 28;
+
+  return L.divIcon({
+    className: "customer-marker",
+    html: `
+      <div style="
+        width: ${size}px;
+        height: ${size}px;
+        border-radius: 9999px;
+        background: ${colors.bg};
+        border: ${isSelected ? 3 : 2}px solid ${colors.border};
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+        box-sizing: border-box;
+        cursor: pointer;
+      ">
+        <svg width="${isSelected ? 19 : 15}" height="${isSelected ? 19 : 15}" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 10.5 12 3l9 7.5"/>
+          <path d="M5 9.5V21h14V9.5"/>
+          <path d="M9.5 21v-6h5v6"/>
+        </svg>
+      </div>
+    `,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
+  });
+}
+
+function createCustomerLabelIcon(name: string, expiryDate: string | null) {
+  const status = customerExpiryStatus(expiryDate);
+  const colors = customerStatusColors[status];
+  const labelText = escapeHtml(name);
+  const labelWidth = Math.min(190, Math.max(54, Math.round(name.length * 7 + 18)));
+  const labelHeight = 22;
+
+  return L.divIcon({
+    className: "customer-label-marker",
+    html: `
+      <div style="
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        background: rgba(20, 38, 26, 0.94);
+        color: white;
+        padding: 2px 8px;
+        border-radius: 7px;
+        font-size: 11px;
+        line-height: 16px;
+        font-weight: 700;
+        border: 1.5px solid ${colors.border};
+        box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+        cursor: pointer;
+        width: ${labelWidth}px;
+        text-align: center;
+        box-sizing: border-box;
+      ">
+        ${labelText}
+      </div>
+    `,
+    iconSize: [labelWidth, labelHeight],
+    iconAnchor: [labelWidth / 2, -17],
+    popupAnchor: [0, 0],
+  });
+}
+
 export function Map({
   center,
   zoom,
@@ -323,6 +418,11 @@ export function Map({
   totalMeasureLength,
   onFinishMeasure,
   onCancelMeasure,
+  customers = [],
+  selectedCustomerId = null,
+  onCustomerClick,
+  showCustomerLines = true,
+  addingCustomer = false,
 }: MapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -335,6 +435,10 @@ export function Map({
   const editingPreviewPolylineRef = useRef<L.Polyline | null>(null);
   const editingPreviewHitPolylineRef = useRef<L.Polyline | null>(null);
   const distanceLabelsRef = useRef<Record<string, L.Marker>>({});
+  const customerMarkersRef = useRef<Record<string, L.Marker>>({});
+  const customerLabelMarkersRef = useRef<Record<string, L.Marker>>({});
+  const customerLinesRef = useRef<Record<string, L.Polyline>>({});
+  const [currentZoom, setCurrentZoom] = useState(zoom);
   const drawingPolylineRef = useRef<L.Polyline | null>(null);
   const routePointMarkersRef = useRef<Record<string, L.Marker[]>>({});
   const clickHandlerRef = useRef<(e: L.LeafletMouseEvent) => void>(() => {});
@@ -362,6 +466,10 @@ export function Map({
   const onHoverInfoRef = useRef(onHoverInfo);
   useEffect(() => { onHoverInfoRef.current = onHoverInfo; }, [onHoverInfo]);
   const onMarkerContextMenuRef = useRef(onMarkerContextMenu);
+  const onCustomerClickRef = useRef(onCustomerClick);
+  useEffect(() => { onCustomerClickRef.current = onCustomerClick; }, [onCustomerClick]);
+  const addingCustomerRef = useRef(addingCustomer);
+  useEffect(() => { addingCustomerRef.current = addingCustomer; }, [addingCustomer]);
   useEffect(() => { onMarkerContextMenuRef.current = onMarkerContextMenu; }, [onMarkerContextMenu]);
   const [mapReady, setMapReady] = useState(false);
 
@@ -447,6 +555,11 @@ export function Map({
     }
 
     clickHandlerRef.current = (e: L.LeafletMouseEvent) => {
+      // Customer jodna Owner + Engineer dono kar sakte hain, baaki map click Owner ke liye.
+      if (addingCustomerRef.current) {
+        onClickRef.current(e.latlng.lat, e.latlng.lng);
+        return;
+      }
       if (roleRef.current !== "owner") return;
       if (
         measuringRef.current ||
@@ -469,13 +582,16 @@ export function Map({
     map.on("moveend", () => {
       const newCenter = map.getCenter();
       const newZoom = map.getZoom();
+      setCurrentZoom(newZoom);
       onMoveEndRef.current([newCenter.lat, newCenter.lng], newZoom);
     });
+    map.on("zoomend", () => setCurrentZoom(map.getZoom()));
 
     return () => {
       map.off("click", clickHandlerRef.current);
       map.off("contextmenu");
       map.off("moveend");
+      map.off("zoomend");
       if (drawingPolylineRef.current) {
         map.removeLayer(drawingPolylineRef.current);
         drawingPolylineRef.current = null;
@@ -502,6 +618,9 @@ export function Map({
         editingPreviewPolylineRef.current = null;
       }
       Object.values(distanceLabelsRef.current).forEach(m => map.removeLayer(m));
+      Object.values(customerMarkersRef.current).forEach(m => map.removeLayer(m));
+      Object.values(customerLabelMarkersRef.current).forEach(m => map.removeLayer(m));
+      Object.values(customerLinesRef.current).forEach(p => map.removeLayer(p));
       pinMarkersRef.current = {};
       labelMarkersRef.current = {};
       towerMarkersRef.current = {};
@@ -509,6 +628,9 @@ export function Map({
       cablePolylinesRef.current = {};
       cableHitPolylinesRef.current = {};
       distanceLabelsRef.current = {};
+      customerMarkersRef.current = {};
+      customerLabelMarkersRef.current = {};
+      customerLinesRef.current = {};
       routePointMarkersRef.current = {};
       measurePointMarkersRef.current = [];
       measureSegmentLabelsRef.current = [];
@@ -752,6 +874,126 @@ export function Map({
       labelMarker.on("mouseout", () => onHoverInfoRef.current?.(null));
     }
   }, [towers, onTowerClick]);
+
+
+  // Update customer markers + DP se drop cable wali patli line
+  useEffect(() => {
+    if (!mapRef.current) return;
+
+    const currentIds = new Set(customers.map((c) => c.id));
+    for (const id of Object.keys(customerMarkersRef.current)) {
+      if (!currentIds.has(id)) {
+        mapRef.current?.removeLayer(customerMarkersRef.current[id]);
+        delete customerMarkersRef.current[id];
+      }
+    }
+    for (const id of Object.keys(customerLabelMarkersRef.current)) {
+      if (!currentIds.has(id)) {
+        mapRef.current?.removeLayer(customerLabelMarkersRef.current[id]);
+        delete customerLabelMarkersRef.current[id];
+      }
+    }
+    for (const id of Object.keys(customerLinesRef.current)) {
+      if (!currentIds.has(id)) {
+        mapRef.current?.removeLayer(customerLinesRef.current[id]);
+        delete customerLinesRef.current[id];
+      }
+    }
+
+    // Naam ka label paas wale zoom par hi dikhe, door se map saaf rahe.
+    const showLabels = currentZoom >= 16;
+
+    for (const customer of customers) {
+      const isSelected = customer.id === selectedCustomerId;
+      const status = customerExpiryStatus(customer.expiryDate);
+      const handleCustomerClick = (e: L.LeafletMouseEvent) => {
+        if (
+          editingRouteIdRef.current ||
+          measuringRef.current ||
+          drawingCableRouteRef.current ||
+          settingTowerRef.current ||
+          addingMarkerRef.current ||
+          addingCustomerRef.current
+        ) {
+          return;
+        }
+        L.DomEvent.stopPropagation(e.originalEvent);
+        onHoverInfoRef.current?.(null);
+        onCustomerClickRef.current?.(customer.id);
+      };
+
+      let marker = customerMarkersRef.current[customer.id];
+      const icon = createCustomerIcon(customer.expiryDate, isSelected);
+      if (marker) {
+        marker.setLatLng(customer.position as L.LatLngExpression);
+        const iconKey = `customer-${status}-${isSelected}`;
+        if ((marker as unknown as { __iconKey?: string }).__iconKey !== iconKey) {
+          marker.setIcon(icon);
+          (marker as unknown as { __iconKey?: string }).__iconKey = iconKey;
+        }
+      } else {
+        marker = L.marker(customer.position as L.LatLngExpression, {
+          icon,
+          zIndexOffset: 1000,
+        }).addTo(mapRef.current!);
+        customerMarkersRef.current[customer.id] = marker;
+      }
+      marker.setZIndexOffset(isSelected ? 1120 : 1000);
+      marker.off("click");
+      marker.on("click", handleCustomerClick);
+
+      // Naam label (zoom paas ho ya customer chuna ho)
+      let labelMarker = customerLabelMarkersRef.current[customer.id];
+      if (showLabels || isSelected) {
+        const labelIcon = createCustomerLabelIcon(customer.name, customer.expiryDate);
+        if (labelMarker) {
+          labelMarker.setLatLng(customer.position as L.LatLngExpression);
+          const labelKey = `customerlabel-${customer.name}-${status}`;
+          if ((labelMarker as unknown as { __iconKey?: string }).__iconKey !== labelKey) {
+            labelMarker.setIcon(labelIcon);
+            (labelMarker as unknown as { __iconKey?: string }).__iconKey = labelKey;
+          }
+        } else {
+          labelMarker = L.marker(customer.position as L.LatLngExpression, {
+            icon: labelIcon,
+            interactive: true,
+            keyboard: false,
+            zIndexOffset: 1010,
+          }).addTo(mapRef.current!);
+          customerLabelMarkersRef.current[customer.id] = labelMarker;
+        }
+        labelMarker.setZIndexOffset(1010);
+        labelMarker.off("click");
+        labelMarker.on("click", handleCustomerClick);
+      } else if (labelMarker) {
+        mapRef.current?.removeLayer(labelMarker);
+        delete customerLabelMarkersRef.current[customer.id];
+      }
+
+      // DP se customer tak halki patli drop line (toggle se band ho sakti hai)
+      let line = customerLinesRef.current[customer.id];
+      if (showCustomerLines && customer.dpPosition) {
+        const latLngs = [customer.dpPosition, customer.position] as L.LatLngExpression[];
+        const lineColor = customerStatusColors[status].border;
+        if (line) {
+          line.setLatLngs(latLngs);
+          line.setStyle({ color: lineColor, weight: isSelected ? 2.5 : 1.5, opacity: isSelected ? 0.95 : 0.55 });
+        } else {
+          line = L.polyline(latLngs, {
+            color: lineColor,
+            weight: isSelected ? 2.5 : 1.5,
+            opacity: isSelected ? 0.95 : 0.55,
+            dashArray: "5, 5",
+            interactive: false,
+          }).addTo(mapRef.current!);
+          customerLinesRef.current[customer.id] = line;
+        }
+      } else if (line) {
+        mapRef.current?.removeLayer(line);
+        delete customerLinesRef.current[customer.id];
+      }
+    }
+  }, [customers, selectedCustomerId, showCustomerLines, currentZoom]);
 
   // Update cable routes
   useEffect(() => {

@@ -9,6 +9,9 @@ import { DPForm } from "@/app/components/DPForm";
 import { DPDetailPanel } from "@/app/components/DPDetailPanel";
 import { TowerForm } from "@/app/components/TowerForm";
 import { CableRouteForm } from "@/app/components/CableRouteForm";
+import { CustomerForm, type CustomerFormData } from "@/app/components/CustomerForm";
+import { CustomerDetailPanel } from "@/app/components/CustomerDetailPanel";
+import type { Customer } from "@/lib/customer";
 
 const Map = dynamic(() => import("@/app/components/Map").then((mod) => mod.Map), {
   ssr: false,
@@ -81,12 +84,13 @@ interface CableRoute {
 
 interface MapSearchResult {
   key: string;
-  kind: "dp" | "tower" | "cable";
+  kind: "dp" | "tower" | "cable" | "customer";
   title: string;
   subtitle: string;
   dp?: DP;
   tower?: Tower;
   cable?: Cable;
+  customer?: Customer;
 }
 
 export default function MapPage() {
@@ -106,6 +110,14 @@ export default function MapPage() {
   const [cables, setCables] = useState<Cable[]>([]);
   const [towers, setTowers] = useState<Tower[]>([]);
   const [cableRoutes, setCableRoutes] = useState<CableRoute[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customersTableMissing, setCustomersTableMissing] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [addingCustomer, setAddingCustomer] = useState(false);
+  const [pendingCustomerLocation, setPendingCustomerLocation] = useState<[number, number] | null>(null);
+  const [showCustomerForm, setShowCustomerForm] = useState(false);
+  const [showCustomerLines, setShowCustomerLines] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingDp, setEditingDp] = useState<DP | null>(null);
@@ -116,7 +128,7 @@ export default function MapPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{
-    kind: "route" | "dp" | "tower";
+    kind: "route" | "dp" | "tower" | "customer";
     id: string;
     title: string;
     details: string[];
@@ -206,21 +218,25 @@ export default function MapPage() {
   const fetchData = useCallback(async () => {
     if (!role) return;
     try {
-      const [dpsRes, cablesRes, towersRes, routesRes] = await Promise.all([
+      const [dpsRes, cablesRes, towersRes, routesRes, customersRes] = await Promise.all([
         fetch("/api/dps", { headers: { "x-user-role": role || "" } }),
         fetch("/api/cables", { headers: { "x-user-role": role || "" } }),
         fetch("/api/towers", { headers: { "x-user-role": role || "" } }),
         fetch("/api/cable-routes", { headers: { "x-user-role": role || "" } }),
+        fetch("/api/customers", { headers: { "x-user-role": role || "" } }),
       ]);
 
       const dpsData = await dpsRes.json();
       const cablesData = await cablesRes.json();
       const towersData = await towersRes.json();
       const routesData = await routesRes.json();
+      const customersData = await customersRes.json().catch(() => ({}));
 
       if (dpsData.dps) setDps(dpsData.dps);
       if (cablesData.cables) setCables(cablesData.cables);
       if (towersData.towers) setTowers(towersData.towers);
+      if (customersData.customers) setCustomers(customersData.customers);
+      setCustomersTableMissing(!!customersData.tableMissing);
       if (routesData.routes) {
         const routesWithCableName = routesData.routes.map((r: CableRoute) => ({
           ...r,
@@ -251,6 +267,13 @@ export default function MapPage() {
   }, [isLoading, dps.length]);
 
   const handleMapClick = (lat: number, lng: number) => {
+    if (addingCustomer) {
+      setAddingCustomer(false);
+      setEditingCustomer(null);
+      setPendingCustomerLocation([lat, lng]);
+      setShowCustomerForm(true);
+      return;
+    }
     if (!isOwner) return;
     if (editingRouteId && routeEditMode === "extend") {
       handleExtendRouteMapClick(lat, lng);
@@ -329,6 +352,149 @@ export default function MapPage() {
     setSettingTower(false);
     setEditingTower(null);
     setError("");
+  };
+
+
+  // ---- Customer Point ----
+  const startAddCustomer = () => {
+    if (addingCustomer) {
+      setAddingCustomer(false);
+      setPendingCustomerLocation(null);
+      setShowCustomerForm(false);
+      setEditingCustomer(null);
+      setError("");
+      return;
+    }
+    if (customersTableMissing) {
+      setError("Customer table abhi bani nahi hai. Pehle Supabase SQL Editor mein customer wala SQL chalao, phir customer add hoga.");
+      return;
+    }
+    setAddingCustomer(true);
+    setEditingCustomer(null);
+    setPendingCustomerLocation(null);
+    setShowCustomerForm(false);
+    setAddingMarker(false);
+    setSettingTower(false);
+    setDrawingCableRoute(false);
+    setMeasuring(false);
+    setShowForm(false);
+    setShowTowerForm(false);
+    setShowCableRouteForm(false);
+    setSelectedCustomer(null);
+    setError("");
+  };
+
+  const cancelCustomerForm = () => {
+    setShowCustomerForm(false);
+    setPendingCustomerLocation(null);
+    setEditingCustomer(null);
+    setAddingCustomer(false);
+    setError("");
+  };
+
+  const handleSaveCustomer = async (data: CustomerFormData) => {
+    setIsSubmitting(true);
+    setError("");
+    const isEditing = !!editingCustomer;
+    const res = await fetch(isEditing ? `/api/customers/${editingCustomer!.id}` : "/api/customers", {
+      method: isEditing ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      body: JSON.stringify({
+        name: data.name,
+        user_id: data.user_id || null,
+        mobile: data.mobile || null,
+        franchise: data.franchise,
+        dp_id: data.dp_id || null,
+        output_no: data.output_no ? Number(data.output_no) : null,
+        power_dbm: data.power_dbm ? Number(data.power_dbm) : null,
+        plan_speed: data.plan_speed || null,
+        expiry_date: data.expiry_date || null,
+        note: data.note || null,
+        latitude: data.latitude,
+        longitude: data.longitude,
+      }),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setIsSubmitting(false);
+      if (result.code === "CUSTOMERS_TABLE_MISSING") setCustomersTableMissing(true);
+      setError(result.error || "Customer save nahi hua.");
+      return;
+    }
+    if (isEditing) {
+      setCustomers((prev) => prev.map((c) => (c.id === result.customer.id ? result.customer : c)));
+      setSelectedCustomer(result.customer);
+    } else {
+      setCustomers((prev) => [result.customer, ...prev]);
+      setSelectedCustomer(result.customer);
+    }
+    setShowCustomerForm(false);
+    setPendingCustomerLocation(null);
+    setEditingCustomer(null);
+    setIsSubmitting(false);
+    setSuccessMessage(isEditing ? "Customer update ho gaya." : "Customer map par jud gaya.");
+    window.setTimeout(() => setSuccessMessage(""), 4000);
+  };
+
+  const selectCustomer = (customer: Customer) => {
+    if (measuring || drawingCableRoute || addingMarker || settingTower || addingCustomer) return;
+    setHoverInfo(null);
+    setSelectedCustomer(customer);
+    setSelectedDp(null);
+    setSelectedRoute(null);
+    setSelectedTower(null);
+    setError("");
+    focusMapPoint(customer.latitude, customer.longitude, 17);
+  };
+
+  const startEditCustomer = (customer: Customer) => {
+    setEditingCustomer(customer);
+    setPendingCustomerLocation([customer.latitude, customer.longitude]);
+    setShowCustomerForm(true);
+    setSelectedCustomer(null);
+    setError("");
+  };
+
+  const requestDeleteCustomer = (id: string) => {
+    if (!isOwner) return;
+    const customer = customers.find((item) => item.id === id);
+    setError("");
+    setSuccessMessage("");
+    setDeleteConfirm({
+      kind: "customer",
+      id,
+      title: "Customer delete karein?",
+      details: [
+        customer?.name || "Ye customer",
+        ...(customer?.user_id ? [`User ID: ${customer.user_id}`] : []),
+        ...(customer ? [`Franchise: ${customer.franchise}`] : []),
+      ],
+      warning: "Delete ke baad ye customer point map se hat jayega.",
+    });
+  };
+
+  const handleDeleteCustomer = async (id: string) => {
+    if (!isOwner) return;
+    setIsDeleting(id);
+    try {
+      const res = await fetch(`/api/customers/${id}`, {
+        method: "DELETE",
+        headers: { "x-user-role": role || "" },
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(result.error || "Customer delete nahi hua.");
+        return;
+      }
+      setCustomers((prev) => prev.filter((c) => c.id !== id));
+      setSelectedCustomer(null);
+      setSuccessMessage("Customer delete ho gaya.");
+      window.setTimeout(() => setSuccessMessage(""), 4000);
+    } catch {
+      setError("Network error: Customer delete nahi hua. Internet check karke dobara try karo.");
+    } finally {
+      setIsDeleting(null);
+    }
   };
 
   const handleAddDp = async (data: {
@@ -564,6 +730,8 @@ export default function MapPage() {
       setMeasuring(false);
       setShowTowerForm(false);
       setShowCableRouteForm(false);
+      setAddingCustomer(false);
+      setShowCustomerForm(false);
       setError("");
     }
   };
@@ -707,6 +875,9 @@ export default function MapPage() {
         setSelectedDp(null);
         setSelectedRoute(null);
         setSelectedTower(null);
+        setSelectedCustomer(null);
+        setShowCustomerForm(false);
+        setAddingCustomer(false);
         setEditingRouteId(null);
         setEditingRouteCoords(null);
         setEditingRoute(null);
@@ -752,6 +923,16 @@ export default function MapPage() {
         subtitle: `${tower.franchise}${tower.description ? ` · ${tower.description}` : ""}`,
         tower,
       })),
+      ...customers.map((customer) => {
+        const dp = dps.find((item) => item.id === customer.dp_id);
+        return {
+          key: `customer-${customer.id}`,
+          kind: "customer" as const,
+          title: customer.user_id ? `${customer.name} · ${customer.user_id}` : customer.name,
+          subtitle: `Customer · ${customer.franchise}${customer.mobile ? ` · ${customer.mobile}` : ""}${dp ? ` · ${dp.dp_number}` : ""}${customer.expiry_date ? ` · Expiry ${customer.expiry_date}` : ""}`,
+          customer,
+        };
+      }),
       ...cables.map((cable) => {
         const routeCount = cableRoutes.filter((route) => route.cable_id === cable.id).length;
         const dpCount = dps.filter((dp) => dp.cable_id === cable.id).length;
@@ -777,17 +958,23 @@ export default function MapPage() {
       .sort((a, b) => a.score - b.score || a.result.title.localeCompare(b.result.title))
       .slice(0, 8)
       .map((item) => item.result);
-  }, [mapSearch, dps, towers, cables, cableRoutes]);
+  }, [mapSearch, dps, towers, cables, cableRoutes, customers]);
 
   const selectSearchResult = (result: MapSearchResult) => {
     setMapSearch("");
     setSearchFocused(false);
     setError("");
 
+    if (result.customer) {
+      selectCustomer(result.customer);
+      return;
+    }
+
     if (result.dp) {
       setSelectedDp(result.dp);
       setSelectedRoute(null);
       setSelectedTower(null);
+      setSelectedCustomer(null);
       focusMapPoint(result.dp.latitude, result.dp.longitude, 17);
       return;
     }
@@ -796,6 +983,7 @@ export default function MapPage() {
       setSelectedTower(result.tower);
       setSelectedDp(null);
       setSelectedRoute(null);
+      setSelectedCustomer(null);
       focusMapPoint(result.tower.latitude, result.tower.longitude, 17);
       return;
     }
@@ -807,6 +995,7 @@ export default function MapPage() {
         setSelectedRoute(route);
         setSelectedDp(null);
         setSelectedTower(null);
+        setSelectedCustomer(null);
         focusMapPoint(middle[1], middle[0], 16);
         return;
       }
@@ -1387,6 +1576,8 @@ export default function MapPage() {
       void handleDeleteRoute(id);
     } else if (kind === "dp") {
       void handleDeleteDp(id);
+    } else if (kind === "customer") {
+      void handleDeleteCustomer(id);
     } else {
       void handleDeleteTower(id);
     }
@@ -1432,6 +1623,7 @@ export default function MapPage() {
     setSelectedDp(dp);
     setSelectedRoute(null);
     setSelectedTower(null);
+    setSelectedCustomer(null);
     focusMapPoint(dp.latitude, dp.longitude, 17);
   };
 
@@ -1466,6 +1658,7 @@ export default function MapPage() {
     setSelectedRoute(route);
     setSelectedDp(null);
     setSelectedTower(null);
+    setSelectedCustomer(null);
     setError("");
     if (typeof window !== "undefined" && window.innerWidth < 640 && route.route_geometry.coordinates.length > 0) {
       const middle = route.route_geometry.coordinates[Math.floor(route.route_geometry.coordinates.length / 2)];
@@ -1498,6 +1691,7 @@ export default function MapPage() {
     setSelectedTower(tower);
     setSelectedDp(null);
     setSelectedRoute(null);
+    setSelectedCustomer(null);
     focusMapPoint(tower.latitude, tower.longitude, 17);
   };
 
@@ -1505,6 +1699,7 @@ export default function MapPage() {
     setSelectedDp(null);
     setSelectedRoute(null);
     setSelectedTower(null);
+    setSelectedCustomer(null);
   };
 
   // Right-click menu se Measure / View Info
@@ -1611,24 +1806,36 @@ export default function MapPage() {
     targetId: route.target_id,
   }));
 
+  const customerMarkers = customers.map((customer) => {
+    const dp = dps.find((item) => item.id === customer.dp_id);
+    return {
+      id: customer.id,
+      name: customer.name,
+      position: [customer.latitude, customer.longitude] as [number, number],
+      expiryDate: customer.expiry_date,
+      dpPosition: dp ? ([dp.latitude, dp.longitude] as [number, number]) : null,
+    };
+  });
+
   // Hover jaankari: map point ke upar box nahi, fixed right side card.
   // Koi panel/mode khula ho to hover card nahi dikhta — ek samay par ek hi box.
   const panelOpen = showForm || showTowerForm || selectedDp || selectedRoute || selectedTower ||
-    showMeasureSaveForm || showCableRouteForm || editingRouteId;
+    showMeasureSaveForm || showCableRouteForm || editingRouteId || showCustomerForm || selectedCustomer;
   const hoverDp = hoverInfo?.kind === "dp" ? dps.find((dp) => dp.id === hoverInfo.id) : undefined;
   const hoverTower = hoverInfo?.kind === "tower" ? towers.find((t) => t.id === hoverInfo.id) : undefined;
   const hoverRoute = hoverInfo?.kind === "route" ? cableRoutes.find((r) => r.id === hoverInfo.id) : undefined;
   const showHoverCard = !!hoverInfo && !panelOpen && !measuring && !drawingCableRoute &&
-    !addingMarker && !settingTower && !!(hoverDp || hoverTower || hoverRoute);
+    !addingMarker && !settingTower && !addingCustomer && !!(hoverDp || hoverTower || hoverRoute);
 
   return (
     <div className="flex h-[calc(100dvh-4rem)] bg-slate-950">
-      {/* Add DP Button - Fixed circular + button, always visible for Owner at top-right */}
-      {isOwner && (
+      {/* Toolbar - Owner ke button + Customer button (Owner + Engineer dono) */}
+      {(isOwner || role === "engineer") && (
         <div className="fixed right-4 top-[132px] z-[850] flex flex-col items-end gap-2 sm:right-6 sm:top-20">
+          {isOwner && (<>
           <button
             onClick={startAddDp}
-            disabled={settingTower || drawingCableRoute || measuring || !!editingRouteId}
+            disabled={settingTower || drawingCableRoute || measuring || !!editingRouteId || addingCustomer}
             className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-blue-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-blue-600/50 transition-all hover:bg-blue-500 hover:shadow-2xl hover:shadow-blue-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
             aria-label={addingMarker ? "Cancel adding DP" : "Add new Distribution Point"}
@@ -1644,7 +1851,7 @@ export default function MapPage() {
           {/* Set Tower Button - Visible for Owner in toolbar */}
           <button
             onClick={startSetTower}
-            disabled={addingMarker || drawingCableRoute || measuring || !!editingRouteId}
+            disabled={addingMarker || drawingCableRoute || measuring || !!editingRouteId || addingCustomer}
             className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-amber-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-amber-600/50 transition-all hover:bg-amber-500 hover:shadow-2xl hover:shadow-amber-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
             aria-label={settingTower ? "Cancel setting Tower" : "Set Tower / Main Point"}
@@ -1661,7 +1868,7 @@ export default function MapPage() {
           {/* Draw Cable Route Button - Visible for Owner in toolbar */}
           <button
             onClick={startDrawCableRoute}
-            disabled={addingMarker || settingTower || measuring || !!editingRouteId}
+            disabled={addingMarker || settingTower || measuring || !!editingRouteId || addingCustomer}
             className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-emerald-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-emerald-600/50 transition-all hover:bg-emerald-500 hover:shadow-2xl hover:shadow-emerald-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
             aria-label={drawingCableRoute ? "Cancel drawing cable route" : "Draw Cable Route"}
@@ -1677,7 +1884,7 @@ export default function MapPage() {
           {/* Measure Button - Visible for Owner in toolbar */}
           <button
             onClick={startMeasure}
-            disabled={addingMarker || settingTower || drawingCableRoute || !!editingRouteId}
+            disabled={addingMarker || settingTower || drawingCableRoute || !!editingRouteId || addingCustomer}
             className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-violet-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-violet-600/50 transition-all hover:bg-violet-500 hover:shadow-2xl hover:shadow-violet-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-violet-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
             title={measuring ? "Cancel measuring" : "Measure Distance"}
             aria-label={measuring ? "Cancel measuring" : "Measure Distance"}
@@ -1693,11 +1900,44 @@ export default function MapPage() {
               <path d="M21 16l-4 4-4-4" />
             </svg>
           </button>
+          </>)}
+
+          {/* Add Customer Button - Owner + Engineer dono */}
+          <button
+            onClick={startAddCustomer}
+            disabled={addingMarker || settingTower || drawingCableRoute || measuring || !!editingRouteId}
+            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-sky-600 border-4 border-white flex items-center justify-center text-white shadow-2xl shadow-sky-600/50 transition-all hover:bg-sky-500 hover:shadow-2xl hover:shadow-sky-600/60 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950 animate-pulse"
+            title={addingCustomer ? "Cancel adding Customer" : "Add Customer"}
+            aria-label={addingCustomer ? "Cancel adding Customer" : "Add Customer"}
+            aria-pressed={addingCustomer}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+              <path d="M3 10.5 12 3l9 7.5" />
+              <path d="M5 9.5V21h14V9.5" />
+              <path d="M12 11v6M9 14h6" />
+            </svg>
+          </button>
+
+          {/* Customer drop line chalu/band */}
+          {customers.length > 0 && (
+            <button
+              onClick={() => setShowCustomerLines((prev) => !prev)}
+              className={`min-h-10 rounded-full border-2 px-3 text-xs font-extrabold shadow-xl transition-all focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-400 ${
+                showCustomerLines
+                  ? "border-white bg-sky-700 text-white"
+                  : "border-slate-500 bg-slate-900/90 text-slate-300"
+              }`}
+              title={showCustomerLines ? "Customer line band karo" : "Customer line chalu karo"}
+              aria-pressed={showCustomerLines}
+            >
+              {showCustomerLines ? "Line ON" : "Line OFF"}
+            </button>
+          )}
         </div>
       )}
 
       {/* Mobile search: DP / Tower / Cable dhundho (sample 2) */}
-      {!measuring && !drawingCableRoute && !addingMarker && !settingTower && !showForm && !showTowerForm && !showCableRouteForm && !showMeasureSaveForm && !editingRouteId && (
+      {!measuring && !drawingCableRoute && !addingMarker && !settingTower && !addingCustomer && !showForm && !showTowerForm && !showCableRouteForm && !showMeasureSaveForm && !showCustomerForm && !editingRouteId && (
         <div
           className="fixed left-3 right-[76px] top-[72px] z-[870] sm:hidden"
           onBlur={(event) => {
@@ -1726,8 +1966,8 @@ export default function MapPage() {
                   event.currentTarget.blur();
                 }
               }}
-              placeholder="DP / Tower / Cable khojo"
-              aria-label="DP, Tower ya Cable dhundho"
+              placeholder="DP / Tower / Cable / Customer khojo"
+              aria-label="DP, Tower, Cable ya Customer dhundho"
               autoComplete="off"
               enterKeyHint="search"
               className="min-h-12 w-full rounded-full border border-emerald-900/15 bg-white/95 py-3 pl-10 pr-10 text-base font-medium text-emerald-950 shadow-xl shadow-black/20 outline-none backdrop-blur-md placeholder:text-emerald-900/45 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/30 dark:border-white/15 dark:bg-emerald-950/95 dark:text-emerald-50 dark:placeholder:text-emerald-100/45"
@@ -1760,9 +2000,11 @@ export default function MapPage() {
                         ? "bg-emerald-600/15 text-emerald-800 dark:text-emerald-200"
                         : result.kind === "tower"
                           ? "bg-amber-500/20 text-amber-800 dark:text-amber-200"
-                          : "bg-orange-500/20 text-orange-800 dark:text-orange-200"
+                          : result.kind === "customer"
+                            ? "bg-sky-500/20 text-sky-800 dark:text-sky-200"
+                            : "bg-orange-500/20 text-orange-800 dark:text-orange-200"
                     }`}>
-                      {result.kind === "dp" ? "DP" : result.kind === "tower" ? "Tower" : "Cable"}
+                      {result.kind === "dp" ? "DP" : result.kind === "tower" ? "Tower" : result.kind === "customer" ? "Customer" : "Cable"}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-bold text-emerald-950 dark:text-emerald-50">{result.title}</span>
@@ -1772,7 +2014,7 @@ export default function MapPage() {
                 ))
               ) : (
                 <p className="px-4 py-4 text-sm font-medium text-emerald-900/70 dark:text-emerald-100/70">
-                  Kuch nahi mila. DP number, Tower naam ya Cable naam likho.
+                  Kuch nahi mila. DP number, Tower naam, Cable naam ya Customer naam/ID likho.
                 </p>
               )}
             </div>
@@ -1977,7 +2219,7 @@ export default function MapPage() {
       {/* Main content: Map + Side Panel */}
       <div className="flex-1 flex relative">
         {/* Map - takes remaining space, shifts left when panel open */}
-        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm) ? 'map-with-panel' : ''} ${measuring && isOwner && !showMeasureSaveForm ? 'sm:mr-[340px]' : ''}`}>
+        <div className={`flex-1 relative min-w-0 transition-all duration-300 ${(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm || showCustomerForm || selectedCustomer) ? 'map-with-panel' : ''} ${measuring && isOwner && !showMeasureSaveForm ? 'sm:mr-[340px]' : ''}`}>
           <Map
             center={mapCenter}
             zoom={mapZoom}
@@ -2011,12 +2253,26 @@ export default function MapPage() {
             totalMeasureLength={totalMeasureLength}
             onFinishMeasure={finishMeasure}
             onCancelMeasure={cancelMeasure}
+            customers={customerMarkers}
+            selectedCustomerId={selectedCustomer?.id || null}
+            onCustomerClick={(customerId) => {
+              const customer = customers.find((item) => item.id === customerId);
+              if (customer) selectCustomer(customer);
+            }}
+            showCustomerLines={showCustomerLines}
+            addingCustomer={addingCustomer}
           />
 
           {/* Adding marker indicator */}
           {(addingMarker || settingTower) && isOwner && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-amber-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse">
               {settingTower ? "Click on map to set Tower location" : "Click on map to place new DP"}
+            </div>
+          )}
+
+          {addingCustomer && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-sky-500/90 text-slate-900 text-sm font-medium shadow-lg animate-pulse">
+              Customer ke ghar par click karo
             </div>
           )}
 
@@ -2058,7 +2314,7 @@ export default function MapPage() {
         </div>
 
         {/* Side Panel - Form / Detail / Route / Tower / Measure Save Form */}
-        {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm || showCableRouteForm || editingRouteId) && (
+        {(showForm || showTowerForm || selectedDp || selectedRoute || selectedTower || showMeasureSaveForm || showCableRouteForm || editingRouteId || showCustomerForm || selectedCustomer) && (
           <div className="fixed z-[900] flex max-h-[52dvh] animate-slide-in-right flex-col overflow-hidden inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] rounded-t-3xl sm:inset-x-auto sm:top-16 sm:bottom-0 sm:right-0 sm:max-h-none sm:w-[440px] lg:w-[480px] sm:rounded-none">
             <div className="flex h-full min-h-0 flex-col bg-slate-900 border-t border-slate-800 shadow-2xl shadow-black/50 sm:border-l sm:border-t-0">
               {/* Add/Edit DP Form */}
@@ -2193,6 +2449,36 @@ export default function MapPage() {
                       if (selectedRoute) requestDeleteRoute(selectedRoute.id);
                     }}
                     isDeleting={isDeleting === selectedRoute.id}
+                    isOwner={isOwner}
+                  />
+                </div>
+              )}
+
+              {/* Add/Edit Customer Form */}
+              {showCustomerForm && (pendingCustomerLocation || editingCustomer) && (
+                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                  <CustomerForm
+                    latitude={editingCustomer ? editingCustomer.latitude : pendingCustomerLocation![0]}
+                    longitude={editingCustomer ? editingCustomer.longitude : pendingCustomerLocation![1]}
+                    dps={dps}
+                    initialData={editingCustomer}
+                    onSubmit={handleSaveCustomer}
+                    onCancel={cancelCustomerForm}
+                    isLoading={isSubmitting}
+                  />
+                </div>
+              )}
+
+              {/* Customer Detail Panel */}
+              {selectedCustomer && !showCustomerForm && !showForm && !selectedDp && !selectedRoute && !selectedTower && (
+                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                  <CustomerDetailPanel
+                    customer={selectedCustomer}
+                    dpNumber={dps.find((dp) => dp.id === selectedCustomer.dp_id)?.dp_number || null}
+                    onClose={closeDetail}
+                    onEdit={() => startEditCustomer(selectedCustomer)}
+                    onDelete={() => requestDeleteCustomer(selectedCustomer.id)}
+                    isDeleting={isDeleting === selectedCustomer.id}
                     isOwner={isOwner}
                   />
                 </div>

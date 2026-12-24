@@ -157,6 +157,8 @@ button:active { transform: scale(0.97); }
 /* DP / Tower / distance label: safed dabba hatao, blink nahi */
 .dp-label-marker,
 .tower-label-marker,
+.customer-marker,
+.customer-label-marker,
 .distance-label {
   background: transparent !important;
   border: none !important;

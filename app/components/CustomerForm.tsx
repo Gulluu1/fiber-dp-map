@@ -1,0 +1,267 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import type { Customer } from "@/lib/customer";
+
+export interface CustomerFormData {
+  name: string;
+  user_id: string;
+  mobile: string;
+  franchise: "GTPL" | "RADINET";
+  dp_id: string;
+  output_no: string;
+  power_dbm: string;
+  plan_speed: string;
+  expiry_date: string;
+  note: string;
+  latitude: number;
+  longitude: number;
+}
+
+interface CustomerFormProps {
+  latitude: number;
+  longitude: number;
+  dps: Array<{ id: string; dp_number: string; franchise: "GTPL" | "RADINET" }>;
+  initialData?: Customer | null;
+  onSubmit: (data: CustomerFormData) => void;
+  onCancel: () => void;
+  isLoading: boolean;
+}
+
+const inputClass =
+  "w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent";
+const labelClass = "block text-xs font-medium text-slate-400";
+
+export function CustomerForm({ latitude, longitude, dps, initialData, onSubmit, onCancel, isLoading }: CustomerFormProps) {
+  const [name, setName] = useState("");
+  const [userId, setUserId] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [franchise, setFranchise] = useState<"GTPL" | "RADINET">("GTPL");
+  const [dpId, setDpId] = useState("");
+  const [outputNo, setOutputNo] = useState("");
+  const [powerDbm, setPowerDbm] = useState("");
+  const [planSpeed, setPlanSpeed] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (initialData) {
+      setName(initialData.name);
+      setUserId(initialData.user_id || "");
+      setMobile(initialData.mobile || "");
+      setFranchise(initialData.franchise);
+      setDpId(initialData.dp_id || "");
+      setOutputNo(initialData.output_no != null ? String(initialData.output_no) : "");
+      setPowerDbm(initialData.power_dbm != null ? String(initialData.power_dbm) : "");
+      setPlanSpeed(initialData.plan_speed || "");
+      setExpiryDate(initialData.expiry_date || "");
+      setNote(initialData.note || "");
+    } else {
+      setName("");
+      setUserId("");
+      setMobile("");
+      setFranchise("GTPL");
+      setDpId("");
+      setOutputNo("");
+      setPowerDbm("");
+      setPlanSpeed("");
+      setExpiryDate("");
+      setNote("");
+    }
+  }, [initialData]);
+
+  // Franchise badle to dusri franchise ki DP chuni na reh jaye.
+  const franchiseDps = dps.filter((dp) => dp.franchise === franchise);
+  useEffect(() => {
+    if (dpId && !franchiseDps.some((dp) => dp.id === dpId)) {
+      setDpId("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [franchise]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    onSubmit({
+      name: name.trim(),
+      user_id: userId.trim(),
+      mobile: mobile.trim(),
+      franchise,
+      dp_id: dpId,
+      output_no: outputNo.trim(),
+      power_dbm: powerDbm.trim(),
+      plan_speed: planSpeed.trim(),
+      expiry_date: expiryDate,
+      note: note.trim(),
+      latitude: initialData ? initialData.latitude : latitude,
+      longitude: initialData ? initialData.longitude : longitude,
+    });
+  };
+
+  return (
+    <div className="flex-1 flex flex-col animate-slide-in-right">
+      <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
+        <h3 className="text-lg font-semibold text-white">
+          {initialData ? "Edit Customer" : "Add Customer"}
+        </h3>
+        <button onClick={onCancel} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="space-y-2">
+          <label className={labelClass}>Customer ka naam *</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g., Om Lanjewar"
+            className={inputClass}
+            required
+            autoFocus
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <label className={labelClass}>User ID</label>
+            <input
+              type="text"
+              value={userId}
+              onChange={(e) => setUserId(e.target.value)}
+              placeholder="e.g., bt_om"
+              className={inputClass}
+            />
+          </div>
+          <div className="space-y-2">
+            <label className={labelClass}>Mobile</label>
+            <input
+              type="tel"
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              placeholder="Mobile number"
+              className={inputClass}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className={labelClass}>Franchise *</label>
+          <div className="flex gap-3">
+            <label className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border-2 cursor-pointer transition-all ${franchise === "GTPL" ? "border-emerald-500 bg-emerald-500/10" : "border-slate-700 hover:border-slate-600"}`}>
+              <input type="radio" name="customer-franchise" value="GTPL" checked={franchise === "GTPL"} onChange={() => setFranchise("GTPL")} className="sr-only" />
+              <span className="w-3 h-3 rounded-full bg-emerald-500" />
+              <span className="font-medium text-emerald-400">GTPL</span>
+            </label>
+            <label className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border-2 cursor-pointer transition-all ${franchise === "RADINET" ? "border-amber-500 bg-amber-500/10" : "border-slate-700 hover:border-slate-600"}`}>
+              <input type="radio" name="customer-franchise" value="RADINET" checked={franchise === "RADINET"} onChange={() => setFranchise("RADINET")} className="sr-only" />
+              <span className="w-3 h-3 rounded-full bg-amber-500" />
+              <span className="font-medium text-amber-400">RADINET</span>
+            </label>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className={labelClass}>Kaun si DP se connection gaya</label>
+          <select value={dpId} onChange={(e) => setDpId(e.target.value)} className={inputClass}>
+            <option value="">DP nahi chuni (baad mein jod sakte ho)</option>
+            {franchiseDps.map((dp) => (
+              <option key={dp.id} value={dp.id}>
+                {dp.dp_number} ({dp.franchise})
+              </option>
+            ))}
+          </select>
+          {franchiseDps.length === 0 && (
+            <p className="text-xs text-slate-500">Is franchise ki koi DP map par nahi hai.</p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <label className={labelClass}>DP Output number</label>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={outputNo}
+              onChange={(e) => setOutputNo(e.target.value)}
+              placeholder="e.g., 3"
+              className={inputClass}
+            />
+          </div>
+          <div className="space-y-2">
+            <label className={labelClass}>Power (dBm)</label>
+            <input
+              type="number"
+              step="0.01"
+              value={powerDbm}
+              onChange={(e) => setPowerDbm(e.target.value)}
+              placeholder="e.g., -18.5"
+              className={inputClass}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <label className={labelClass}>Plan speed</label>
+            <input
+              type="text"
+              value={planSpeed}
+              onChange={(e) => setPlanSpeed(e.target.value)}
+              placeholder="e.g., 100 Mbps"
+              className={inputClass}
+            />
+          </div>
+          <div className="space-y-2">
+            <label className={labelClass}>Expiry date</label>
+            <input
+              type="date"
+              value={expiryDate}
+              onChange={(e) => setExpiryDate(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className={labelClass}>Note</label>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Kuch khaas baat ho to likho"
+            rows={2}
+            className={`${inputClass} resize-none`}
+          />
+        </div>
+
+        <div className="border-t border-slate-800 pt-4">
+          <p className="text-xs text-slate-500">
+            Jagah: {(initialData ? initialData.latitude : latitude).toFixed(6)}, {(initialData ? initialData.longitude : longitude).toFixed(6)}
+          </p>
+        </div>
+
+        <div className="flex gap-3 pb-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-12 flex-1 rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isLoading || !name.trim()}
+            className="min-h-12 flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-50"
+          >
+            {isLoading ? "Save ho raha hai..." : initialData ? "Save karo" : "Customer jodo"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
