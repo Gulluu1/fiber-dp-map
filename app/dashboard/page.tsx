@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { authFetch } from "@/lib/auth-fetch";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { OwnerSettings } from "@/app/components/OwnerSettings";
 import { BackupExportCard } from "@/app/components/BackupExportCard";
 import { CoreHisaabCard } from "@/app/components/CoreHisaabCard";
 import { BadlavRecordCard } from "@/app/components/BadlavRecordCard";
+import { DataSehatCard } from "@/app/components/DataSehatCard";
 import { takeDashboardPrefetch } from "@/lib/dashboard-prefetch";
 import Link from "next/link";
 
@@ -40,7 +42,9 @@ export default function DashboardPage() {
   });
   const [isLoading, setIsLoading] = useState(true);
   const [cables, setCables] = useState<Array<{ id: string; name: string; franchise: string; core_count: number }>>([]);
-  const [dps, setDps] = useState<Array<{ dp_number: string; cable_id: string; input_core_no: number }>>([]);
+  const [dps, setDps] = useState<Array<{ dp_number: string; cable_id: string; input_core_no: number; photo_path?: string | null }>>([]);
+  const [customers, setCustomers] = useState<Array<{ dp_id?: string | null; route_length_meters?: number | null }>>([]);
+  const [cableRoutes, setCableRoutes] = useState<Array<{ length_meters?: number | null }>>([]);
   const [error, setError] = useState("");
 
   const fetchStats = async () => {
@@ -55,9 +59,9 @@ export default function DashboardPage() {
         ({ cablesData, dpsData, customersData } = await prefetched);
       } else {
         const [cablesRes, dpsRes, customersRes] = await Promise.all([
-          fetch("/api/cables"),
-          fetch("/api/dps"),
-          fetch("/api/customers"),
+          authFetch("/api/cables"),
+          authFetch("/api/dps"),
+          authFetch("/api/customers"),
         ]);
         cablesData = await cablesRes.json();
         dpsData = await dpsRes.json();
@@ -68,6 +72,14 @@ export default function DashboardPage() {
       const dps = dpsData.dps || [];
       setCables(cables);
       setDps(dps);
+      setCustomers(customersData.customers || []);
+      // Data-sehat card ke liye cable lines (sirf Owner ko dikhta hai).
+      if (role === "owner") {
+        authFetch("/api/cable-routes")
+          .then((r) => r.json())
+          .then((d) => setCableRoutes(d.routes || d.cableRoutes || []))
+          .catch(() => {});
+      }
 
       let totalOutputs = 0;
       let gtplDps = 0;
@@ -214,6 +226,9 @@ export default function DashboardPage() {
 
       {/* Core ka hisaab: kaun si core kis DP ko, kaun si khaali */}
       <CoreHisaabCard cables={cables} dps={dps} />
+
+      {/* Owner-only: Data ki sehat */}
+      <DataSehatCard dps={dps} customers={customers} cableRoutes={cableRoutes} />
 
       {/* Owner-only: Badlav record (Engineer ko nahi dikhta) */}
       <BadlavRecordCard />

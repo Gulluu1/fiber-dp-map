@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { getSupabaseAdmin, isActivityTableMissing } from "@/lib/activity-server";
 
 // Badlav record sirf Owner ko dikhta hai, Engineer ko nahi.
 export async function GET(request: NextRequest) {
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner") {
-    return NextResponse.json(
-      { error: "Forbidden: Badlav record sirf Owner ko dikhta hai" },
-      { status: 403 }
-    );
-  }
+  const auth = await requireSession(request, ["owner"]);
+  if (auth instanceof NextResponse) return auth;
+  const role = auth.role;
 
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase

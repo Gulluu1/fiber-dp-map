@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { createHmac, randomInt } from "crypto";
 import { makeChallengeToken, serviceClient } from "@/lib/auth/totp";
+import { makeSessionToken } from "@/lib/auth/session";
 import {
   checkRateLimit,
   clearRateLimit,
@@ -166,7 +167,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Captcha galat hai" }, { status: 400 });
     }
 
-    return NextResponse.json({ role: matched.role });
+    const sessionToken = makeSessionToken(
+      matched.id,
+      matched.role,
+      matched.password_hash
+    );
+    if (!sessionToken) {
+      return NextResponse.json(
+        { error: "Authentication configuration error" },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json({ role: matched.role, session_token: sessionToken });
   } catch (err) {
     console.error("Login error:", err);
     return NextResponse.json({ error: "Authentication failed" }, { status: 500 });

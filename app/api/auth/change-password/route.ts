@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { serviceClient } from "@/lib/auth/totp";
 
 // Change Password — sirf Owner.
@@ -6,12 +7,8 @@ import { serviceClient } from "@/lib/auth/totp";
 // Engineer ka badle to sirf naya password (do baar UI mein match hota hai).
 export async function POST(request: NextRequest) {
   try {
-    if (request.headers.get("x-user-role") !== "owner") {
-      return NextResponse.json(
-        { error: "Ye kaam sirf Owner kar sakta hai" },
-        { status: 403 }
-      );
-    }
+    const auth = await requireSession(request, ["owner"]);
+    if (auth instanceof NextResponse) return auth;
     const { target_role, current_password, new_password } =
       await request.json();
 

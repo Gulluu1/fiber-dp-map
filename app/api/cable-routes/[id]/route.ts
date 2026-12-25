@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { logActivity } from "@/lib/activity-server";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -15,15 +16,8 @@ function getSupabaseAdmin() {
   });
 }
 
-function checkOwnerRole(request: NextRequest) {
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner") {
-    return NextResponse.json(
-      { error: "Forbidden: Only Owner can perform this action" },
-      { status: 403 }
-    );
-  }
-  return null;
+async function checkOwnerRole(request: NextRequest) {
+  return requireSession(request, ["owner"]);
 }
 
 function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -50,8 +44,8 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authError = checkOwnerRole(request);
-  if (authError) return authError;
+  const auth = await checkOwnerRole(request);
+  if (auth instanceof NextResponse) return auth;
 
   try {
     const { id } = await params;
@@ -144,7 +138,7 @@ export async function PUT(
     // map par waisi hi dikhti rahegi aur extend hua nahi lagega.
     const deletedDuplicateIds = await deleteStaleDuplicatesAfterEdit(supabase, currentRoute);
 
-    await logActivity(supabase, request.headers.get("x-user-role"), "badla", "Cable line", `${data.length_meters} m wali line`);
+    await logActivity(supabase, auth.role, "badla", "Cable line", `${data.length_meters} m wali line`);
     return NextResponse.json({
       route: { ...data, core_number: data.route_geometry?.core_number ?? routeCoreNumber },
       deleted_duplicate_ids: deletedDuplicateIds,
@@ -158,8 +152,8 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authError = checkOwnerRole(request);
-  if (authError) return authError;
+  const auth = await checkOwnerRole(request);
+  if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
 
@@ -183,7 +177,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Route not found" }, { status: 404 });
   }
 
-  await logActivity(supabase, request.headers.get("x-user-role"), "hataya", "Cable line", "Cable line");
+  await logActivity(supabase, auth.role, "hataya", "Cable line", "Cable line");
   return NextResponse.json({
     success: true,
     deleted_route_count: deletedIds.length,

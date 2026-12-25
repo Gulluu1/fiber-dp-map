@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { authFetch } from "@/lib/auth-fetch";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { CableForm } from "@/app/components/CableForm";
@@ -46,7 +47,7 @@ export default function CablesPage() {
 
   const fetchCables = async () => {
     try {
-      const res = await fetch("/api/cables");
+      const res = await authFetch("/api/cables");
       const data = await res.json();
       if (data.cables) {
         setCables(data.cables);
@@ -75,9 +76,9 @@ export default function CablesPage() {
     setIsSubmitting(true);
     setError("");
 
-    const res = await fetch("/api/cables", {
+    const res = await authFetch("/api/cables", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify(data),
     });
 
@@ -102,9 +103,9 @@ export default function CablesPage() {
     setIsSubmitting(true);
     setError("");
 
-    const res = await fetch(`/api/cables/${editingCable.id}`, {
+    const res = await authFetch(`/api/cables/${editingCable.id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify(data),
     });
 
@@ -129,10 +130,9 @@ export default function CablesPage() {
     setIsDeleting(id);
     setError("");
 
-    const res = await fetch(`/api/cables/${id}`, {
+    const res = await authFetch(`/api/cables/${id}`, {
       method: "DELETE",
-      headers: { "x-user-role": role || "" },
-    });
+          });
 
     const result = await res.json();
     if (!res.ok) {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { logActivity } from "@/lib/activity-server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -10,21 +11,16 @@ function getSupabaseAdmin() {
   });
 }
 
-function checkOwnerRole(request: NextRequest) {
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner") {
-    return NextResponse.json(
-      { error: "Forbidden: Only Owner can perform this action" },
-      { status: 403 }
-    );
-  }
-  return null;
+async function checkOwnerRole(request: NextRequest) {
+  return requireSession(request, ["owner"]);
 }
 
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireSession(request, ["owner", "engineer"]);
+  if (auth instanceof NextResponse) return auth;
   try {
     const { id } = await params;
     const body = await request.json();
@@ -91,7 +87,7 @@ export async function PUT(
       return NextResponse.json({ error: "DP not found" }, { status: 404 });
     }
 
-    await logActivity(supabase, request.headers.get("x-user-role"), "badla", "DP", data.dp_number);
+    await logActivity(supabase, auth.role, "badla", "DP", data.dp_number);
     return NextResponse.json({ dp: data });
   } catch (err) {
     return NextResponse.json(
@@ -106,8 +102,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   // Check owner role
-  const authError = checkOwnerRole(request);
-  if (authError) return authError;
+  const auth = await checkOwnerRole(request);
+  if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
 
@@ -158,7 +154,7 @@ export async function DELETE(
     return NextResponse.json({ error: "DP not found" }, { status: 404 });
   }
 
-  await logActivity(supabase, request.headers.get("x-user-role"), "hataya", "DP", "DP");
+  await logActivity(supabase, auth.role, "hataya", "DP", "DP");
   return NextResponse.json({
     success: true,
     deleted_route_count:

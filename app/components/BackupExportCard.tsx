@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { authFetch } from "@/lib/auth-fetch";
 import { useAuth } from "@/app/providers/AuthProvider";
 
 // Backup/Export — sirf Owner ko dashboard par dikhta hai.
@@ -17,9 +18,8 @@ export function BackupExportCard() {
     setBusy(format);
     setError("");
     try {
-      const res = await fetch(`/api/backup?format=${format}`, {
-        headers: { "x-user-role": role },
-      });
+      const res = await authFetch(`/api/backup?format=${format}`, {
+              });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         setError(data.error || "Backup nahi ban paya, dobara koshish karo.");

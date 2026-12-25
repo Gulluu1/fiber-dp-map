@@ -5,6 +5,7 @@
 // aur API par bhi Owner-only pakka hai.
 
 import { useEffect, useState } from "react";
+import { authFetch } from "@/lib/auth-fetch";
 import { useAuth } from "@/app/providers/AuthProvider";
 
 interface ActivityEntry {
@@ -39,7 +40,7 @@ export function BadlavRecordCard() {
       idleId === undefined ? window.setTimeout(start, 600) : undefined;
     async function load() {
       try {
-        const res = await fetch("/api/activity", { headers: { "x-user-role": ownerRole } });
+        const res = await authFetch("/api/activity", { headers: {} });
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
         if (data.entries) setEntries(data.entries);

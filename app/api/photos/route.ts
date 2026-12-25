@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { logActivity } from "@/lib/activity-server";
 import { getSupabaseAdmin } from "@/lib/customer-server";
 import {
@@ -19,16 +20,15 @@ function parseKind(value: unknown): PhotoKind | null {
 async function signedUrl(supabase: ReturnType<typeof getSupabaseAdmin>, path: string) {
   const { data, error } = await supabase.storage
     .from(PHOTO_BUCKET)
-    .createSignedUrl(path, 60 * 60);
+    .createSignedUrl(path, 15 * 60);
   if (error) throw error;
   return data.signedUrl;
 }
 
 export async function GET(request: NextRequest) {
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner" && role !== "engineer") {
-    return NextResponse.json({ error: "Forbidden: Login karke hi photo dikhegi" }, { status: 403 });
-  }
+  const auth = await requireSession(request, ["owner", "engineer"]);
+  if (auth instanceof NextResponse) return auth;
+  const role = auth.role;
   const params = new URL(request.url).searchParams;
   const kind = parseKind(params.get("kind"));
   const id = params.get("id");
@@ -50,12 +50,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   if (!data?.photo_path) {
-    await logActivity(supabase, role, "hataya", "Photo", kind === "dp" ? "DP photo" : "Tower photo");
-  return NextResponse.json({ photoUrl: null, setupMissing: false });
+    return NextResponse.json({ photoUrl: null, setupMissing: false });
   }
   try {
     const photoUrl = await signedUrl(supabase, data.photo_path);
-    await logActivity(supabase, role, "joda", "Photo", kind === "dp" ? "DP photo" : "Tower photo");
     return NextResponse.json({ photoUrl, setupMissing: false });
   } catch (err) {
     if (isPhotoSetupMissing(err as { message?: string })) {
@@ -66,10 +64,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner" && role !== "engineer") {
-    return NextResponse.json({ error: "Forbidden: Login karke hi photo dalegi" }, { status: 403 });
-  }
+  const auth = await requireSession(request, ["owner", "engineer"]);
+  if (auth instanceof NextResponse) return auth;
+  const role = auth.role;
 
   try {
     const body = await request.json();
@@ -144,10 +141,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner") {
-    return NextResponse.json({ error: "Forbidden: Photo sirf Owner hata sakta hai" }, { status: 403 });
-  }
+  const auth = await requireSession(request, ["owner"]);
+  if (auth instanceof NextResponse) return auth;
+  const role = auth.role;
   const params = new URL(request.url).searchParams;
   const kind = parseKind(params.get("kind"));
   const id = params.get("id");

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { makeSessionToken } from "@/lib/auth/session";
 import { timingSafeEqual } from "crypto";
 import {
   checkChallengeToken,
@@ -101,7 +102,18 @@ export async function POST(request: NextRequest) {
       if (!totp.role) {
         return NextResponse.json({ error: "User not found" }, { status: 404 });
       }
-      return NextResponse.json({ role: totp.role });
+      const sessionToken = makeSessionToken(
+        userId,
+        totp.role,
+        String(totp.password_hash || "")
+      );
+      if (!sessionToken) {
+        return NextResponse.json(
+          { error: "Authentication configuration error" },
+          { status: 500 }
+        );
+      }
+      return NextResponse.json({ role: totp.role, session_token: sessionToken });
     };
 
     const cleanDigits = String(code).replace(/\D/g, "");

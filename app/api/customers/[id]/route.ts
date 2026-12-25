@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { logActivity } from "@/lib/activity-server";
 import {
   CUSTOMERS_TABLE_MISSING_MESSAGE,
@@ -15,13 +16,9 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner" && role !== "engineer") {
-    return NextResponse.json(
-      { error: "Forbidden: Login karke hi customer edit hoga" },
-      { status: 403 }
-    );
-  }
+  const auth = await requireSession(request, ["owner", "engineer"]);
+  if (auth instanceof NextResponse) return auth;
+  const role = auth.role;
 
   try {
     const { id } = await params;
@@ -132,13 +129,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner") {
-    return NextResponse.json(
-      { error: "Forbidden: Customer delete sirf Owner kar sakta hai" },
-      { status: 403 }
-    );
-  }
+  const auth = await requireSession(request, ["owner"]);
+  if (auth instanceof NextResponse) return auth;
+  const role = auth.role;
 
   const { id } = await params;
   const supabase = getSupabaseAdmin();

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { logActivity } from "@/lib/activity-server";
 import {
   CUSTOMERS_TABLE_MISSING_MESSAGE,
@@ -7,7 +8,9 @@ import {
   parseCustomerInput,
 } from "@/lib/customer-server";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireSession(request, ["owner", "engineer"]);
+  if (auth instanceof NextResponse) return auth;
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("customers")
@@ -27,13 +30,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   // Owner aur Engineer dono customer add kar sakte hain.
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner" && role !== "engineer") {
-    return NextResponse.json(
-      { error: "Forbidden: Login karke hi customer add hoga" },
-      { status: 403 }
-    );
-  }
+  const auth = await requireSession(request, ["owner", "engineer"]);
+  if (auth instanceof NextResponse) return auth;
+  const role = auth.role;
 
   try {
     const body = await request.json();

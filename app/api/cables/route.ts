@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { logActivity } from "@/lib/activity-server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -12,7 +13,9 @@ function getSupabaseAdmin() {
   });
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireSession(request, ["owner", "engineer"]);
+  if (auth instanceof NextResponse) return auth;
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("cables")
@@ -30,6 +33,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireSession(request, ["owner"]);
+  if (auth instanceof NextResponse) return auth;
   try {
     const body = await request.json();
     const { franchise, name, core_count } = body;
@@ -66,7 +71,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    await logActivity(supabase, request.headers.get("x-user-role"), "joda", "Cable", data.name);
+    await logActivity(supabase, auth.role, "joda", "Cable", data.name);
     return NextResponse.json({ cable: data }, { status: 201 });
   } catch (err) {
     return NextResponse.json(

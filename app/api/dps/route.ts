@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@supabase/supabase-js";
 import { logActivity } from "@/lib/activity-server";
 
@@ -10,7 +11,9 @@ function getSupabaseAdmin() {
   });
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireSession(request, ["owner", "engineer"]);
+  if (auth instanceof NextResponse) return auth;
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("dps")
@@ -29,6 +32,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireSession(request, ["owner"]);
+  if (auth instanceof NextResponse) return auth;
   try {
     const body = await request.json();
     const { dp_number, franchise, cable_id, input_core_no, power_dbm, latitude, longitude } = body;
@@ -121,7 +126,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    await logActivity(supabase, request.headers.get("x-user-role"), "joda", "DP", data.dp_number);
+    await logActivity(supabase, auth.role, "joda", "DP", data.dp_number);
     return NextResponse.json({ dp: data }, { status: 201 });
   } catch (err) {
     return NextResponse.json(

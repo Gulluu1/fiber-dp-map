@@ -1,10 +1,11 @@
+import { authFetch } from "@/lib/auth-fetch";
+
 // Dashboard ka data login ke samay peeche se mangana, taaki code verify
 // hote hi dashboard khule to jaankari taiyaar mile — khaali page par
 // intezaar na karna pade.
 //
-// Ye sirf password sahi hone ke BAAD shuru hota hai (code/captcha screen
-// par, jab user code likh raha hota hai). Data sirf memory mein rehta hai,
-// dikhta login poora hone ke baad hi hai. Login fail ho to hata diya jata hai.
+// Ye login poora hone ke BAAD shuru hota hai (session token milne par).
+// Bina login data nahi mangaya jata.
 
 export interface DashboardData {
   cablesData: { cables?: unknown[] };
@@ -20,9 +21,9 @@ export function startDashboardPrefetch(): void {
   if (pending && Date.now() - pending.at < FRESH_MS) return;
   const promise = (async (): Promise<DashboardData> => {
     const [cablesRes, dpsRes, customersRes] = await Promise.all([
-      fetch("/api/cables"),
-      fetch("/api/dps"),
-      fetch("/api/customers"),
+      authFetch("/api/cables"),
+      authFetch("/api/dps"),
+      authFetch("/api/customers"),
     ]);
     const [cablesData, dpsData, customersData] = await Promise.all([
       cablesRes.json(),

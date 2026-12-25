@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { authFetch } from "@/lib/auth-fetch";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers/AuthProvider";
 import Link from "next/link";
@@ -66,9 +67,9 @@ export default function DPsPage() {
   const fetchDps = async () => {
     try {
       const [res, routesRes, customersRes] = await Promise.all([
-        fetch("/api/dps", { headers: { "x-user-role": role || "" } }),
-        fetch("/api/cable-routes", { headers: { "x-user-role": role || "" } }),
-        fetch("/api/customers", { headers: { "x-user-role": role || "" } }),
+        authFetch("/api/dps", { headers: {} }),
+        authFetch("/api/cable-routes", { headers: {} }),
+        authFetch("/api/customers", { headers: {} }),
       ]);
       const data = await res.json();
       const routesData = await routesRes.json().catch(() => ({}));
@@ -136,10 +137,9 @@ export default function DPsPage() {
     setSuccessMessage("");
 
     try {
-      const res = await fetch(`/api/dps/${id}`, {
+      const res = await authFetch(`/api/dps/${id}`, {
         method: "DELETE",
-        headers: { "x-user-role": role || "" },
-      });
+              });
 
       if (!res.ok) {
         const result = await res.json().catch(() => ({}));

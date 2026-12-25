@@ -1,16 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { MIGRATION_HINT, serviceClient } from "@/lib/auth/totp";
 
 // Authenticator band/reset karo (sirf Owner). Purana code aur backup code
 // band ho jayenge; login phir captcha par aayega jab tak naya setup na ho.
 export async function POST(request: NextRequest) {
   try {
-    if (request.headers.get("x-user-role") !== "owner") {
-      return NextResponse.json(
-        { error: "Ye kaam sirf Owner kar sakta hai" },
-        { status: 403 }
-      );
-    }
+    const auth = await requireSession(request, ["owner"]);
+    if (auth instanceof NextResponse) return auth;
     const { target_role } = await request.json();
     if (target_role !== "owner" && target_role !== "engineer") {
       return NextResponse.json({ error: "Role chuno" }, { status: 400 });

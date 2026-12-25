@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { serviceClient } from "@/lib/auth/totp";
 
 // Dashboard ke liye: kis role ka Authenticator ON hai. Secret kabhi nahi bhejte.
 export async function GET(request: NextRequest) {
-  if (request.headers.get("x-user-role") !== "owner") {
-    return NextResponse.json(
-      { error: "Ye kaam sirf Owner kar sakta hai" },
-      { status: 403 }
-    );
-  }
+  const auth = await requireSession(request, ["owner"]);
+    if (auth instanceof NextResponse) return auth;
   const supabase = serviceClient();
   if (!supabase) {
     return NextResponse.json(

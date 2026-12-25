@@ -13,6 +13,11 @@ import {
   clearDashboardPrefetch,
   startDashboardPrefetch,
 } from "@/lib/dashboard-prefetch";
+import {
+  clearSessionToken,
+  hasSessionToken,
+  saveSessionToken,
+} from "@/lib/auth-fetch";
 
 type Role = "owner" | "engineer" | null;
 
@@ -48,6 +53,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRole(null);
     sessionStorage.removeItem("userRole");
     localStorage.removeItem("userRole");
+    clearSessionToken();
+    clearDashboardPrefetch();
+    // Offline rakhi jaankari bhi saaf — logout ke baad is phone/computer
+    // par data na rahe.
+    if ("caches" in window) {
+      caches.delete("balaji-fiber-map-data-v1").catch(() => {});
+    }
     router.push("/login");
     router.refresh();
   };
@@ -56,7 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Sirf is tab/session ka login; browser band karke kholo to phir login
     const savedRole = sessionStorage.getItem("userRole") as Role;
     localStorage.removeItem("userRole");
-    if (savedRole) {
+    // Role ke saath server wala token bhi hona chahiye, warna login nahi.
+    if (savedRole && hasSessionToken()) {
       setRole(savedRole);
       lastActivityRef.current = Date.now();
     }
@@ -88,10 +101,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 
-  const startSession = (userRole: Role) => {
+  const startSession = (userRole: Role, sessionToken?: string) => {
+    if (sessionToken) saveSessionToken(sessionToken);
     setRole(userRole);
     sessionStorage.setItem("userRole", userRole as string);
     lastActivityRef.current = Date.now();
+    // Data ab mangao — token mil gaya hai, pehle nahi (bina login data
+    // nahi milna chahiye).
+    startDashboardPrefetch();
   };
 
   const login = async (
@@ -114,16 +131,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Password sahi ho gaya hai — code likhte samay dashboard ka data
       // peeche se mangana shuru kar do, login hote hi taiyaar milega.
       if (data.totp_required) {
-        startDashboardPrefetch();
         return { status: "totp", challengeToken: data.challenge_token };
       }
       // Authenticator OFF: captcha screen
       if (data.captcha_required) {
-        startDashboardPrefetch();
         return { status: "captcha", code: data.code, token: data.token };
       }
-      startDashboardPrefetch();
-      startSession(data.role);
+      startSession(data.role, data.session_token);
       return { status: "ok" };
     } catch {
       return { status: "error", message: "Network error. Phir try karo." };
@@ -145,8 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearDashboardPrefetch();
         return { status: "error", message: data.error || "Code galat hai" };
       }
-      startDashboardPrefetch();
-      startSession(data.role);
+      startSession(data.role, data.session_token);
       return { status: "ok" };
     } catch {
       return { status: "error", message: "Network error. Phir try karo." };

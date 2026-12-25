@@ -171,6 +171,7 @@ export function checkChallengeToken(token: string): string | null {
 export interface TotpState {
   // Role bhi saath aata hai taaki code verify ke baad alag query na lage.
   role?: string;
+  password_hash?: string;
   totp_secret: string | null;
   totp_pending_secret: string | null;
   totp_enabled: boolean;
@@ -187,7 +188,7 @@ export async function loadTotpState(
   const { data, error } = await supabase
     .from("users")
     .select(
-      "role, totp_secret, totp_pending_secret, totp_enabled, totp_backup_code_hashes, totp_last_counter, totp_failed_attempts, totp_locked_until"
+      "role, password_hash, totp_secret, totp_pending_secret, totp_enabled, totp_backup_code_hashes, totp_last_counter, totp_failed_attempts, totp_locked_until"
     )
     .eq("id", userId)
     .single();

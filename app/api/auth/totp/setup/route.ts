@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import QRCode from "qrcode";
 import {
   formatSecretKey,
@@ -14,12 +15,8 @@ import {
 // enable hota hai. QR + haath se dalne wali key sirf isi ek baar dikhti hai.
 export async function POST(request: NextRequest) {
   try {
-    if (request.headers.get("x-user-role") !== "owner") {
-      return NextResponse.json(
-        { error: "Ye kaam sirf Owner kar sakta hai" },
-        { status: 403 }
-      );
-    }
+    const auth = await requireSession(request, ["owner"]);
+    if (auth instanceof NextResponse) return auth;
     const { target_role } = await request.json();
     if (target_role !== "owner" && target_role !== "engineer") {
       return NextResponse.json({ error: "Role chuno" }, { status: 400 });

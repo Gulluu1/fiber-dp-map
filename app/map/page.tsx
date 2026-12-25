@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { authFetch } from "@/lib/auth-fetch";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import L from "leaflet";
@@ -236,12 +237,12 @@ export default function MapPage() {
     if (!role) return;
     try {
       const [dpsRes, cablesRes, towersRes, routesRes, customersRes, mapPointsRes] = await Promise.all([
-        fetch("/api/dps", { headers: { "x-user-role": role || "" } }),
-        fetch("/api/cables", { headers: { "x-user-role": role || "" } }),
-        fetch("/api/towers", { headers: { "x-user-role": role || "" } }),
-        fetch("/api/cable-routes", { headers: { "x-user-role": role || "" } }),
-        fetch("/api/customers", { headers: { "x-user-role": role || "" } }),
-        fetch("/api/map-points", { headers: { "x-user-role": role || "" } }),
+        authFetch("/api/dps", { headers: {} }),
+        authFetch("/api/cables", { headers: {} }),
+        authFetch("/api/towers", { headers: {} }),
+        authFetch("/api/cable-routes", { headers: {} }),
+        authFetch("/api/customers", { headers: {} }),
+        authFetch("/api/map-points", { headers: {} }),
       ]);
 
       const dpsData = await dpsRes.json();
@@ -370,9 +371,9 @@ export default function MapPage() {
       body.longitude = pendingTowerLocation[1];
     }
 
-    const res = await fetch(url, {
+    const res = await authFetch(url, {
       method,
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify(body),
     });
 
@@ -503,9 +504,9 @@ export default function MapPage() {
     setIsSubmitting(true);
     setError("");
     const isEditing = !!selectedMapPoint;
-    const res = await fetch(isEditing ? `/api/map-points/${selectedMapPoint!.id}` : "/api/map-points", {
+    const res = await authFetch(isEditing ? `/api/map-points/${selectedMapPoint!.id}` : "/api/map-points", {
       method: isEditing ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify({
         kind: data.kind,
         name: data.name || null,
@@ -553,10 +554,9 @@ export default function MapPage() {
     if (!isOwner) return;
     setIsDeleting(id);
     try {
-      const res = await fetch(`/api/map-points/${id}`, {
+      const res = await authFetch(`/api/map-points/${id}`, {
         method: "DELETE",
-        headers: { "x-user-role": role || "" },
-      });
+              });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(result.error || "Pole/Joint nahi hata.");
@@ -577,9 +577,9 @@ export default function MapPage() {
     setIsSubmitting(true);
     setError("");
     const isEditing = !!editingCustomer;
-    const res = await fetch(isEditing ? `/api/customers/${editingCustomer!.id}` : "/api/customers", {
+    const res = await authFetch(isEditing ? `/api/customers/${editingCustomer!.id}` : "/api/customers", {
       method: isEditing ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify({
         name: data.name,
         user_id: data.user_id || null,
@@ -663,10 +663,9 @@ export default function MapPage() {
     if (!isOwner) return;
     setIsDeleting(id);
     try {
-      const res = await fetch(`/api/customers/${id}`, {
+      const res = await authFetch(`/api/customers/${id}`, {
         method: "DELETE",
-        headers: { "x-user-role": role || "" },
-      });
+              });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(result.error || "Customer delete nahi hua.");
@@ -764,9 +763,9 @@ export default function MapPage() {
     setIsSubmitting(true);
     setError("");
     try {
-      const res = await fetch(`/api/customers/${customerId}`, {
+      const res = await authFetch(`/api/customers/${customerId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+        headers: { "Content-Type": "application/json"},
         body: JSON.stringify({
           route_geometry: {
             type: "LineString",
@@ -811,9 +810,9 @@ export default function MapPage() {
     if (!isOwner) return;
     setIsDeleting(id);
     try {
-      const res = await fetch(`/api/customers/${id}`, {
+      const res = await authFetch(`/api/customers/${id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+        headers: { "Content-Type": "application/json"},
         body: JSON.stringify({ route_geometry: null }),
       });
       const result = await res.json().catch(() => ({}));
@@ -844,9 +843,9 @@ export default function MapPage() {
     setIsSubmitting(true);
     setError("");
 
-    const res = await fetch("/api/dps", {
+    const res = await authFetch("/api/dps", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify(data),
     });
 
@@ -875,9 +874,9 @@ export default function MapPage() {
     setIsSubmitting(true);
     setError("");
 
-    const res = await fetch(`/api/dps/${editingDp.id}`, {
+    const res = await authFetch(`/api/dps/${editingDp.id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify(data),
     });
 
@@ -933,10 +932,9 @@ export default function MapPage() {
     setSuccessMessage("");
 
     try {
-      const res = await fetch(`/api/dps/${id}`, {
+      const res = await authFetch(`/api/dps/${id}`, {
         method: "DELETE",
-        headers: { "x-user-role": role || "" },
-      });
+              });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(result.error || "DP delete nahi hua. Dobara try karo.");
@@ -1013,10 +1011,9 @@ export default function MapPage() {
     setSuccessMessage("");
 
     try {
-      const res = await fetch(`/api/towers?id=${id}`, {
+      const res = await authFetch(`/api/towers?id=${id}`, {
         method: "DELETE",
-        headers: { "x-user-role": role || "" },
-      });
+              });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(result.error || "Tower delete nahi hua. Dobara try karo.");
@@ -1549,9 +1546,9 @@ export default function MapPage() {
       }
     }
 
-    const res = await fetch("/api/cable-routes", {
+    const res = await authFetch("/api/cable-routes", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify({
         franchise: cable.franchise,
         cable_id: data.cableId,
@@ -1602,9 +1599,9 @@ export default function MapPage() {
       return;
     }
 
-    const res = await fetch("/api/cable-routes", {
+    const res = await authFetch("/api/cable-routes", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify({
         franchise: cableRouteSource.franchise,
         cable_id: data.cableId,
@@ -1808,9 +1805,9 @@ export default function MapPage() {
     const wasExtending = routeEditMode === "extend";
 
     try {
-      const res = await fetch(`/api/cable-routes/${editingRouteId}`, {
+      const res = await authFetch(`/api/cable-routes/${editingRouteId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+        headers: { "Content-Type": "application/json"},
         body: JSON.stringify({
           coordinates: editingRouteCoords,
           cable_id: formData.cableId,
@@ -1898,10 +1895,9 @@ export default function MapPage() {
     setSuccessMessage("");
 
     try {
-      const res = await fetch(`/api/cable-routes?id=${routeId}`, {
+      const res = await authFetch(`/api/cable-routes?id=${routeId}`, {
         method: "DELETE",
-        headers: { "x-user-role": role || "" },
-      });
+              });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(result.error || "Line delete nahi hui. Dobara try karo.");

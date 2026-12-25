@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { authFetch } from "@/lib/auth-fetch";
 import { useAuth } from "@/app/providers/AuthProvider";
 
 interface Output {
@@ -33,7 +34,7 @@ export function OutputsManager({ dpId, initialOutputs, onOutputsChange }: Output
 
   const fetchOutputs = async () => {
     try {
-      const res = await fetch(`/api/dps/${dpId}/outputs`);
+      const res = await authFetch(`/api/dps/${dpId}/outputs`);
       const data = await res.json();
       if (data.outputs) {
         setOutputs(data.outputs);
@@ -48,9 +49,9 @@ export function OutputsManager({ dpId, initialOutputs, onOutputsChange }: Output
     setIsLoading(true);
     setError("");
 
-    const res = await fetch(`/api/dps/${dpId}/outputs`, {
+    const res = await authFetch(`/api/dps/${dpId}/outputs`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify({ output_no, colour, power_dbm }),
     });
 
@@ -68,9 +69,9 @@ export function OutputsManager({ dpId, initialOutputs, onOutputsChange }: Output
     setIsLoading(true);
     setError("");
 
-    const res = await fetch(`/api/outputs/${id}`, {
+    const res = await authFetch(`/api/outputs/${id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+      headers: { "Content-Type": "application/json"},
       body: JSON.stringify({ colour, power_dbm }),
     });
 
@@ -91,10 +92,9 @@ export function OutputsManager({ dpId, initialOutputs, onOutputsChange }: Output
     setIsLoading(true);
     setError("");
 
-    const res = await fetch(`/api/outputs/${id}`, {
+    const res = await authFetch(`/api/outputs/${id}`, {
       method: "DELETE",
-      headers: { "x-user-role": role || "" },
-    });
+          });
 
     if (!res.ok) {
       const result = await res.json();

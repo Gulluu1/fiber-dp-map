@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authFetch } from "@/lib/auth-fetch";
 import { useAuth } from "@/app/providers/AuthProvider";
 
 // DP/Tower panel mein photo wala hissa. Dalna/badlana Owner + Engineer,
@@ -37,9 +38,8 @@ export function PhotoSection({ kind, id, label }: PhotoSectionProps) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/photos?kind=${kind}&id=${id}`, {
-        headers: { "x-user-role": role || "" },
-      });
+      const res = await authFetch(`/api/photos?kind=${kind}&id=${id}`, {
+              });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setPhotoUrl(data.photoUrl || null);
@@ -67,9 +67,9 @@ export function PhotoSection({ kind, id, label }: PhotoSectionProps) {
     setBusy(true);
     try {
       const imageBase64 = await compressImage(file);
-      const res = await fetch("/api/photos", {
+      const res = await authFetch("/api/photos", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-user-role": role || "" },
+        headers: { "Content-Type": "application/json"},
         body: JSON.stringify({ kind, id, imageBase64 }),
       });
       const data = await res.json().catch(() => ({}));
@@ -92,10 +92,9 @@ export function PhotoSection({ kind, id, label }: PhotoSectionProps) {
     setBusy(true);
     setError("");
     try {
-      const res = await fetch(`/api/photos?kind=${kind}&id=${id}`, {
+      const res = await authFetch(`/api/photos?kind=${kind}&id=${id}`, {
         method: "DELETE",
-        headers: { "x-user-role": role || "" },
-      });
+              });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || "Photo nahi hat payi.");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { authFetch } from "@/lib/auth-fetch";
 import { useAuth } from "@/app/providers/AuthProvider";
 
 // Owner-only setting: Change Password + Authenticator (TOTP) setup.
@@ -70,9 +71,8 @@ export function OwnerSettings() {
 
   const loadTotpStatus = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth/totp/status", {
-        headers: { "x-user-role": "owner" },
-      });
+      const res = await authFetch("/api/auth/totp/status", {
+              });
       const data = await res.json();
       if (res.ok) setTotpStatus(data);
     } catch {
@@ -123,11 +123,10 @@ export function OwnerSettings() {
     }
     setPasswordSaving(true);
     try {
-      const res = await fetch("/api/auth/change-password", {
+      const res = await authFetch("/api/auth/change-password", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-user-role": "owner",
         },
         body: JSON.stringify({
           target_role: targetRole,
@@ -175,11 +174,10 @@ export function OwnerSettings() {
     setBackupCodes([]);
     setTotpBusy(true);
     try {
-      const res = await fetch("/api/auth/totp/setup", {
+      const res = await authFetch("/api/auth/totp/setup", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-user-role": "owner",
         },
         body: JSON.stringify({ target_role: totpRole }),
       });
@@ -204,11 +202,10 @@ export function OwnerSettings() {
     setTotpSuccess("");
     setTotpBusy(true);
     try {
-      const res = await fetch("/api/auth/totp/enable", {
+      const res = await authFetch("/api/auth/totp/enable", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-user-role": "owner",
         },
         body: JSON.stringify({ target_role: totpRole, code: setupCode.trim() }),
       });
@@ -235,11 +232,10 @@ export function OwnerSettings() {
     setTotpSuccess("");
     setTotpBusy(true);
     try {
-      const res = await fetch("/api/auth/totp/reset", {
+      const res = await authFetch("/api/auth/totp/reset", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-user-role": "owner",
         },
         body: JSON.stringify({ target_role: totpRole }),
       });

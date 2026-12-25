@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth/session";
 import { logActivity } from "@/lib/activity-server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -10,26 +11,12 @@ function getSupabaseAdmin() {
   });
 }
 
-function checkEditorRole(request: NextRequest) {
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner" && role !== "engineer") {
-    return NextResponse.json(
-      { error: "Forbidden: Only Owner or Engineer can perform this action" },
-      { status: 403 }
-    );
-  }
-  return null;
+async function checkEditorRole(request: NextRequest) {
+  return requireSession(request, ["owner", "engineer"]);
 }
 
-function checkOwnerRole(request: NextRequest) {
-  const role = request.headers.get("x-user-role");
-  if (role !== "owner") {
-    return NextResponse.json(
-      { error: "Forbidden: Only Owner can perform this action" },
-      { status: 403 }
-    );
-  }
-  return null;
+async function checkOwnerRole(request: NextRequest) {
+  return requireSession(request, ["owner"]);
 }
 
 export async function PUT(
@@ -37,8 +24,8 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   // Check editor role (owner or engineer)
-  const authError = checkEditorRole(request);
-  if (authError) return authError;
+  const auth = await checkEditorRole(request);
+  if (auth instanceof NextResponse) return auth;
 
   try {
     const { id } = await params;
@@ -72,7 +59,7 @@ export async function PUT(
       return NextResponse.json({ error: "Output not found" }, { status: 404 });
     }
 
-    await logActivity(supabase, request.headers.get("x-user-role"), "badla", "DP output", `Output ${data.output_no}`);
+    await logActivity(supabase, auth.role, "badla", "DP output", `Output ${data.output_no}`);
     return NextResponse.json({ output: data });
   } catch (err) {
     return NextResponse.json(
@@ -86,9 +73,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  // Check editor role (owner or engineer)
-  const authError = checkEditorRole(request);
-  if (authError) return authError;
+  // Delete sirf Owner
+  const auth = await checkOwnerRole(request);
+  if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
 
@@ -99,6 +86,6 @@ export async function DELETE(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  await logActivity(supabase, request.headers.get("x-user-role"), "hataya", "DP output", "DP output");
+  await logActivity(supabase, auth.role, "hataya", "DP output", "DP output");
   return NextResponse.json({ success: true });
 }
